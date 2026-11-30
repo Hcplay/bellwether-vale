@@ -1081,8 +1081,13 @@ void Engine::restoreResume(const float saved[kResumeSize], bool restorePosition)
 
 void Engine::retreatToRefuge() {
     const auto& cfg = player_.getConfig();
-    player_.restoreAt(cfg.spawnPos, cfg.spawnYawRad, -0.03f, player_.getHp());
-    lastSafeFooting_ = cfg.spawnPos;
+    Vec3 refuge = cfg.spawnPos;
+    if (showingVale() && vale_.atCheckpoint()) {
+        refuge = ValeQuest::kHearth + Vec3{2, 0, 0};
+        refuge.y = ValeLevel::height(refuge.x, refuge.z);
+    }
+    player_.restoreAt(refuge, cfg.spawnYawRad, -0.03f, player_.getHp());
+    lastSafeFooting_ = refuge;
     projectiles_.clear();
     hitstopTimer_ = damageFlashTimer_ = parryFlashTimer_ = 0.0f;
     activeBossHpNorm_ = -1.0f;
