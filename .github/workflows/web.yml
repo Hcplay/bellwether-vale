@@ -43,6 +43,7 @@ jobs:
           if git ls-remote --exit-code --heads origin web-release >/dev/null; then
             git fetch --depth 1 origin web-release
             git switch -C web-release FETCH_HEAD
+            if [[ -f CNAME ]]; then cp CNAME "$RUNNER_TEMP/vale-dist/CNAME"; fi
             git rm -r --ignore-unmatch .
           else
             git switch --orphan web-release
@@ -50,5 +51,6 @@ jobs:
           cp -a "$RUNNER_TEMP/vale-dist/." .
           touch .nojekyll
           git add .nojekyll LICENSE *.txt *.html *.css *.mjs *.json *.b64
+          if [[ -f CNAME ]]; then git add CNAME; fi
           git commit -m "Build browser game from ${GITHUB_SHA:0:12}" --allow-empty
           git push origin HEAD:web-release
