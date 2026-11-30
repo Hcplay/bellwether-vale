@@ -110,7 +110,9 @@ async function get(url, type, startup) {
     const timeout = setTimeout(abort, 20000);
     try {
       if (startup.aborted) throw Error("Loading stopped");
-      const response = await fetch(new URL(url, import.meta.url), {
+      const resource = new URL(url, import.meta.url);
+      if (url.startsWith("engine.wasm.")) resource.search = "?v=vale3";
+      const response = await fetch(resource, {
         signal: request.signal,
         cache: attempt ? "reload" : "default"
       });
@@ -401,7 +403,7 @@ function tick(time) {
     captureResume();
   }
   sound.events(flags);
-  sound.ambience(hud, true);
+  sound.ambience(hud, !paused);
 }
 function updateHud(hud, dt, flags) {
   const mission = hud[18], angle = hud[22];
