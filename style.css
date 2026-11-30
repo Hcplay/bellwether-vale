@@ -38,3 +38,7 @@ progress { accent-color:#a44c3f; }
 @media (pointer:coarse) { #desktop-help { display:none; } }
 @media (orientation:portrait) { #message { bottom:calc(var(--top,0px) + 12%); } }
 @media (max-height:480px) { .box { padding:.65rem 1rem; } .series { margin:.2rem; } #help,#desktop-help { margin:.4rem 0; } }
+
+.rights { display:flex; flex-wrap:wrap; justify-content:center; gap:.3rem .85rem; margin-top:1rem; font-size:.85rem; color:#cbbba1; }
+.rights span { width:100%; }
+.rights a { color:#efdeb7; }
