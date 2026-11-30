@@ -25,6 +25,6 @@ while offset < len(data):
 assert offset == len(data)
 assert {"game_config.json", "psx_world.vert", "psx_blit.frag", "meshes/vale/river-rowboat.msh",
         "textures/vale_palette.tga", "audio/score_vale.mp3", "audio/score_citadel.mp3"} <= names
-for path in ("index.html", "engine.mjs", "style.css", "game.mjs", "sound.mjs", "text.mjs"):
+for path in ("index.html", "engine.mjs", "style.css", "game.mjs", "sound.mjs", "text.mjs", "LICENSE", "robots.txt", "CREDITS.txt"):
     assert (root / path).is_file()
 print(f"Validated the static game, WebAssembly header, and {len(names)} packed assets.")

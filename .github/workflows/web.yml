@@ -49,6 +49,6 @@ jobs:
           fi
           cp -a "$RUNNER_TEMP/vale-dist/." .
           touch .nojekyll
-          git add .nojekyll *.html *.css *.mjs *.json *.b64
+          git add .nojekyll LICENSE *.txt *.html *.css *.mjs *.json *.b64
           git commit -m "Build browser game from ${GITHUB_SHA:0:12}" --allow-empty
           git push origin HEAD:web-release
