@@ -95,6 +95,7 @@ public:
     const Vec3& getPosition() const { return pos_; }
     bool isGrounded() const { return grounded_; }
     void returnToFooting(const Vec3& position);
+    void restoreAt(const Vec3& position, float yaw, float pitch, float health);
     void setPosition(const Vec3& p) { pos_ = p; }
     float getYawRad() const { return yawRad_; }
     float getPitchRad() const { return pitchRad_; }

@@ -52,6 +52,10 @@ struct MissionStatus {
 class MissionSystem {
 public:
     void reset();
+    int findNpc(const Vec3& position, float yaw) const;
+    void speakToNpc(int index);
+    uint32_t saveProgress() const;
+    void restoreProgress(uint32_t flags);
 
     void update(const Vec3& playerPos,
                 float playerYawRad,
@@ -59,7 +63,7 @@ public:
                 const std::vector<WorldInteractable>& interactables,
                 bool bloodWitchDefeated,
                 bool archWizardDefeated,
-                float dtSec = 0.016f);
+                float dtSec = 0.016f, bool automaticDialogue = true);
 
     const MissionStatus& getStatus() const { return status_; }
     const std::vector<FriendlyNpc>& getNpcs() const { return npcs_; }

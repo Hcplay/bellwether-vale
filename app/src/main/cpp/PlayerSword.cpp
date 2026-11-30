@@ -462,6 +462,13 @@ void PlayerController::returnToFooting(const Vec3& position) {
     bobWeight_ = 0.0f;
 }
 
+void PlayerController::restoreAt(const Vec3& position, float yaw, float pitch, float health) {
+    returnToFooting(position);
+    yawRad_ = wrapAngleRad(yaw);
+    pitchRad_ = clampf(pitch, -1.25f, 1.25f);
+    hp_ = clampf(health, 1.0f, cfg_.maxHp);
+}
+
 void PlayerController::heal(float amount) {
     hp_ = std::fmin(cfg_.maxHp, hp_ + std::fmax(0.0f, amount));
 }

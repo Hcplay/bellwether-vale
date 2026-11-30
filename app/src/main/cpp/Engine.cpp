@@ -714,7 +714,11 @@ void Engine::stepFixed(float dt) {
                      castleLevel_.getInteractables(),
                      bloodWitchDefeated_,
                      archWizardDefeated_,
-                     dt);
+                     dt
+#ifdef __EMSCRIPTEN__
+                     , false
+#endif
+    );
 
     if (missions_.getStatus().justDiscoveredEvent) {
         pendingAudioFlags_ |= AUDIO_SHRINE_CLEANSE;
@@ -730,6 +734,14 @@ void Engine::stepFixed(float dt) {
 }
 
 void Engine::interactFinale(const Vec3& position) {
+#ifdef __EMSCRIPTEN__
+    const int npc = missions_.findNpc(position, player_.getYawRad());
+    if (npc >= 0) {
+        missions_.speakToNpc(npc);
+        vale_.show(static_cast<ValeMessage>(static_cast<int>(ValeMessage::Aldric) + npc));
+        return;
+    }
+#endif
     const int index = castleLevel_.findInteractable(position, player_.getYawRad(), physics_);
     if (index < 0) return;
     auto& object = castleLevel_.getInteractables()[static_cast<size_t>(index)];
@@ -973,6 +985,10 @@ void Engine::fillHudSnapshot(float hudOut[kHudFloatCount]) const {
         const auto& objects = castleLevel_.getInteractables();
         const int target = castleLevel_.findInteractable(position, player_.getYawRad(), physics_);
         if (target >= 0) snap.interactSite = 17 + static_cast<int>(objects[static_cast<size_t>(target)].type);
+#ifdef __EMSCRIPTEN__
+        const int npc = missions_.findNpc(position, player_.getYawRad());
+        if (npc >= 0) snap.interactSite = 20 + npc;
+#endif
         const int side = static_cast<int>(snap.playerZone) - ZONE_WIDOW_OSSUARY;
         if (side >= 0 && side < 3 && !vale_.finaleCacheClaimed(side + 1)) {
             snap.missionId = 17 + side;
@@ -999,6 +1015,80 @@ void Engine::fillHudSnapshot(float hudOut[kHudFloatCount]) const {
     }
     snap.writeToArray(hudOut);
 }
+
+#ifdef __EMSCRIPTEN__
+int Engine::captureResume(float out[kResumeSize]) const {
+    if (gameState_ != GAME_PLAYING) return -1;
+    const Vec3 position = player_.getPosition();
+    out[0] = position.x;
+    out[1] = position.y;
+    out[2] = position.z;
+    out[3] = player_.getYawRad();
+    out[4] = player_.getPitchRad();
+    out[5] = player_.getHp();
+    out[6] = static_cast<float>(flaskCharges_);
+    out[7] = static_cast<float>(missions_.saveProgress());
+    uint32_t objects = 0;
+    if (!showingVale()) {
+        const auto& interactables = castleLevel_.getInteractables();
+        for (size_t i = 0; i < std::min<size_t>(interactables.size(), 16); ++i) {
+            if (interactables[i].activated) objects |= 1u << i;
+        }
+    }
+    out[8] = static_cast<float>(objects);
+    out[9] = static_cast<float>(enterFinale_ ? vale_.saveFlags() & ~ValeQuest::kFinale : vale_.saveFlags());
+
+    if (enterFinale_ || activeBossType_ >= 0 || damageFlashTimer_ > 0.0f) return 0;
+    for (const auto& knight : knights_.getKnights()) {
+        if (knight.isAlive() && knight.aggroed && (knight.pos - position).lengthSq() < 225.0f) return 0;
+    }
+    for (const auto& enemy : enemyRoster_.getEnemies()) {
+        if (enemy.alive && enemy.animState != ANIM_IDLE &&
+            (enemy.position - position).lengthSq() < 400.0f) return 0;
+    }
+    for (const auto& projectile : projectiles_.getProjectiles()) {
+        if (projectile.active && projectile.hostile && (projectile.position - position).lengthSq() < 400.0f) return 0;
+    }
+    return player_.isGrounded() && physics_.isPlayablePosition(position) &&
+        physics_.hasAuthoredFooting(position) ? 1 : 2;
+}
+
+void Engine::restoreResume(const float saved[kResumeSize], bool restorePosition) {
+    for (int i = 0; i < kResumeSize; ++i) if (!std::isfinite(saved[i])) return;
+    if (saved[9] != static_cast<float>(vale_.saveFlags())) return;
+    if (!showingVale()) {
+        missions_.restoreProgress(static_cast<uint32_t>(clampf(saved[7], 0, 2047)));
+        auto& interactables = castleLevel_.getInteractables();
+        const auto objects = static_cast<uint32_t>(clampf(saved[8], 0, 65535));
+        for (size_t i = 0; i < std::min<size_t>(interactables.size(), 16); ++i) {
+            interactables[i].activated = interactables[i].activated || (objects & (1u << i)) != 0;
+        }
+    }
+    Vec3 position{saved[0], saved[1], saved[2]};
+    const auto& cfg = player_.getConfig();
+    bool hitWall = false;
+    position = physics_.moveAlongWalls(position, {}, cfg.capsuleRadius, cfg.capsuleHeight,
+                                       cfg.stairStepSnapHeight, hitWall);
+    if (restorePosition && !hitWall && physics_.isPlayablePosition(position) &&
+        physics_.hasAuthoredFooting(position)) {
+        player_.restoreAt(position, saved[3], saved[4], saved[5]);
+        lastSafeFooting_ = position;
+    } else {
+        player_.restoreAt(cfg.spawnPos, cfg.spawnYawRad, -0.03f, saved[5]);
+    }
+    flaskCharges_ = static_cast<int>(clampf(saved[6], 0.0f, static_cast<float>(maxFlaskCharges_)));
+}
+
+void Engine::retreatToRefuge() {
+    const auto& cfg = player_.getConfig();
+    player_.restoreAt(cfg.spawnPos, cfg.spawnYawRad, -0.03f, player_.getHp());
+    lastSafeFooting_ = cfg.spawnPos;
+    projectiles_.clear();
+    hitstopTimer_ = damageFlashTimer_ = parryFlashTimer_ = 0.0f;
+    activeBossHpNorm_ = -1.0f;
+    activeBossType_ = -1;
+}
+#endif
 
 int32_t Engine::stepAndRender(float dtSec, float hudOut[kHudFloatCount]) {
     if (rebuildLevel_ && renderer_.isInitialized()) buildCurrentLevel();

@@ -6,15 +6,21 @@
   <title>Iron Bastion · Bellwether Vale</title>
   <meta name="description" content="Play Bellwether Vale, an offline-first dark fantasy adventure.">
   <link rel="license" href="./LICENSE">
-  <link rel="stylesheet" href="./style.css?v=vale2">
-  <script type="module" src="./game.mjs?v=vale2"></script>
+  <link rel="stylesheet" href="./style.css?v=vale3">
+  <script type="module" src="./game.mjs?v=vale3"></script>
 </head>
 <body>
   <main id="stage">
     <canvas id="game" aria-label="Bellwether Vale game"></canvas>
     <div id="hud" hidden>
-      <div id="objective"></div>
-      <progress id="health" max="100" value="100" aria-label="Health"></progress>
+      <div id="journal">
+        <progress id="health" max="100" value="100" aria-label="Health"></progress>
+        <div id="objective"></div>
+        <div id="district" hidden></div>
+      </div>
+      <div id="enemy" hidden><span>Knight</span><progress id="enemy-health" max="1" aria-label="Knight health"></progress></div>
+      <div id="combat-mark" hidden></div>
+      <div id="combat-cue" hidden></div>
       <div id="boss" hidden><span id="boss-name"></span><progress id="boss-health" max="1" value="1" aria-label="Boss health"></progress><small>Hold guard to reflect spells</small></div>
       <div id="message" hidden><strong id="message-title"></strong><span id="message-detail"></span></div>
     </div>
@@ -27,7 +33,7 @@
       </div>
       <div id="combat">
         <button id="action" hidden></button>
-        <button id="guard" aria-label="Guard">♜</button>
+        <button id="guard" aria-label="Guard">◇</button>
         <button id="attack" aria-label="Attack">⚔</button>
       </div>
     </div>
@@ -39,11 +45,14 @@
         <p id="rotate-hint" role="status" hidden>Turn your phone sideways to play in landscape.</p>
         <button id="play">Play in fullscreen</button>
         <p id="view-status" role="status" hidden></p>
+        <button id="options" type="button" aria-controls="settings" aria-expanded="false" hidden>Settings</button>
         <div id="settings" hidden>
           <label>Music <input type="checkbox" id="music" checked></label>
           <label>Sound effects <input type="checkbox" id="sfx" checked></label>
           <label>Control size <input id="size" type="range" min="85" max="130" step="5" value="100"></label>
           <label>Resolution <select id="resolution"><option>320 × 180</option><option>426 × 240</option><option>480 × 270</option><option>640 × 360</option></select></label>
+          <label>Enemy health <input type="checkbox" id="enemy-bar" checked></label>
+          <label>Look sensitivity <input id="sensitivity" type="range" min="0.4" max="2.2" value="1" step="0.1"></label>
           <label>Subtle vertex snap <input type="checkbox" id="snap"></label>
           <label>Color dithering <input type="checkbox" id="dither" checked></label>
           <button id="restart">Return to refuge</button>

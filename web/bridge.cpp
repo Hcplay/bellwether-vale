@@ -9,6 +9,7 @@ namespace {
 psx::Engine engine;
 AAssetManager assets;
 float hud[psx::kHudFloatCount]{};
+float resume[psx::Engine::kResumeSize]{};
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = 0;
 }
 
@@ -50,6 +51,15 @@ EMSCRIPTEN_KEEPALIVE unsigned vale_step(float dt, float x, float y, float dx, fl
 }
 
 EMSCRIPTEN_KEEPALIVE const float* vale_hud() { return hud; }
+EMSCRIPTEN_KEEPALIVE void vale_preview() {
+    engine.setPaused(true);
+    engine.stepAndRender(0.0f, hud);
+    engine.setPaused(false);
+}
+EMSCRIPTEN_KEEPALIVE float* vale_resume_buffer() { return resume; }
+EMSCRIPTEN_KEEPALIVE int vale_capture_resume() { return engine.captureResume(resume); }
+EMSCRIPTEN_KEEPALIVE void vale_restore_resume(int position) { engine.restoreResume(resume, position != 0); }
+EMSCRIPTEN_KEEPALIVE void vale_retreat() { engine.retreatToRefuge(); }
 EMSCRIPTEN_KEEPALIVE void vale_reset() { engine.resetGame(); }
 EMSCRIPTEN_KEEPALIVE void vale_settings(int resolution, int snap, int dither) {
     engine.setPsxPreset(resolution);

@@ -69,6 +69,12 @@ public:
     void setPaused(bool paused);
     bool graphicsReady() const { return renderer_.isInitialized(); }
     void resetGame();
+#ifdef __EMSCRIPTEN__
+    static constexpr int kResumeSize = 10;
+    int captureResume(float out[kResumeSize]) const;
+    void restoreResume(const float saved[kResumeSize], bool restorePosition);
+    void retreatToRefuge();
+#endif
     void shutdown();
 
 private:

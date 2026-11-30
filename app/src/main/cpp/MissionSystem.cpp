@@ -1,5 +1,6 @@
 #include "MissionSystem.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace psx {
@@ -68,13 +69,51 @@ void MissionSystem::reset() {
     };
 }
 
+int MissionSystem::findNpc(const Vec3& position, float yaw) const {
+    const Vec3 forward{-std::sin(yaw), 0.0f, -std::cos(yaw)};
+    int index = -1;
+    float best = 3.0f;
+    for (size_t i = 0; i < npcs_.size(); ++i) {
+        const FriendlyNpc& npc = npcs_[i];
+        if (std::fabs(position.y - npc.position.y) > 2.5f) continue;
+        const Vec3 delta = npc.position - position;
+        const float distance = std::hypot(delta.x, delta.z);
+        if (distance > npc.radius || distance >= best ||
+            (distance > 0.8f && Vec3::dot(delta, forward) < distance * 0.42f)) continue;
+        best = distance;
+        index = static_cast<int>(i);
+    }
+    return index;
+}
+
+void MissionSystem::speakToNpc(int index) {
+    npcs_[static_cast<size_t>(index)].spoken = true;
+}
+
+uint32_t MissionSystem::saveProgress() const {
+    uint32_t flags = static_cast<uint32_t>(status_.currentMission);
+    for (size_t i = 0; i < npcs_.size(); ++i) if (npcs_[i].spoken) flags |= 1u << (3 + i);
+    for (size_t i = 0; i < hiddenRelics_.size(); ++i) if (hiddenRelics_[i].collected) flags |= 1u << (6 + i);
+    if (status_.mireAltarCleansed) flags |= 1u << 9;
+    if (status_.spiresCrownClaimed) flags |= 1u << 10;
+    return flags;
+}
+
+void MissionSystem::restoreProgress(uint32_t flags) {
+    status_.currentMission = static_cast<MissionId>(std::min(flags & 7u, 4u));
+    for (size_t i = 0; i < npcs_.size(); ++i) npcs_[i].spoken = (flags & (1u << (3 + i))) != 0;
+    for (size_t i = 0; i < hiddenRelics_.size(); ++i) hiddenRelics_[i].collected = (flags & (1u << (6 + i))) != 0;
+    status_.mireAltarCleansed = (flags & (1u << 9)) != 0;
+    status_.spiresCrownClaimed = (flags & (1u << 10)) != 0;
+}
+
 void MissionSystem::update(const Vec3& playerPos,
                            float playerYawRad,
                            int aliveCitadelKnights,
                            const std::vector<WorldInteractable>& interactables,
                            bool bloodWitchDefeated,
                            bool archWizardDefeated,
-                           float dtSec) {
+                           float dtSec, bool automaticDialogue) {
     (void)aliveCitadelKnights;
     status_.justDiscoveredEvent = false;
 
@@ -90,7 +129,7 @@ void MissionSystem::update(const Vec3& playerPos,
     int spokenCount = 0;
     for (auto& npc : npcs_) {
         const float d = std::hypot(playerPos.x - npc.position.x, playerPos.z - npc.position.z);
-        if (d <= npc.radius && !npc.spoken) {
+        if (automaticDialogue && d <= npc.radius && !npc.spoken) {
             npc.spoken = true;
             status_.activeBanner = npc.dialogue;
             status_.bannerTimer = kBannerDurationSec;

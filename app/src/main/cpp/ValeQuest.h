@@ -15,7 +15,7 @@ enum class ValeMessage : int {
     None, Arrival, Keeper, Rested, Inscription, BellOne, BellTwo, BellWrong,
     BellSeal, Ferryman, FoundLocket, RiverSeal, WatchLocked, WatchReward,
     Shortcut, Lantern, Echo, GateLocked, Finale, RoadWarden, RoadCleared, GateOpening, MillRecovered, OrchardRecovered,
-    MonasteryLocked, MonasteryBlessing, OssuaryCache, CloisterCache, SpireCache, FootingRestored
+    MonasteryLocked, MonasteryBlessing, OssuaryCache, CloisterCache, SpireCache, FootingRestored, Aldric, Morwen, Vaelen
 };
 
 struct ValePoint {

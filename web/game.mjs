@@ -1,5 +1,5 @@
-import { actions, messages, missions } from "./text.mjs";
-import { Sound } from "./sound.mjs?v=vale2";
+import { actions, districts, messages, missions } from "./text.mjs?v=vale3";
+import { Sound } from "./sound.mjs?v=vale3";
 
 const $ = id => document.getElementById(id);
 const canvas = $("game");
@@ -22,6 +22,57 @@ let availableWidth = 0, availableHeight = 0;
 let fullscreenUnavailable = !requestFull;
 let startWhenLandscape = false;
 let orientationLockRequested = false;
+let lookSensitivity = 1, showEnemyBar = true;
+let lastDistrict = -1, districtTimer = 0, cueTimer = 0, messageAge = 0, messageLength = 0;
+let resumeRecord = readResume(), nextSaveAt = 0, hasPlayed = false, retreatOnContinue = false;
+
+if (resumeRecord) saved = resumeRecord.data[9];
+
+function readResume() {
+  try {
+    const record = JSON.parse(localStorage.getItem("vale-resume-v1"));
+    if (record?.data?.length === 10 && record.data.every(Number.isFinite) &&
+        typeof record.position === "boolean" && Number.isInteger(record.data[9]) &&
+        record.data[9] >= 0 && record.data[9] < (1 << 18)) return record;
+  } catch {}
+  return null;
+}
+
+function writeResume(record) {
+  resumeRecord = record;
+  try {
+    if (record) localStorage.setItem("vale-resume-v1", JSON.stringify(record));
+    else localStorage.removeItem("vale-resume-v1");
+  } catch {}
+}
+
+function captureResume() {
+  if (!hasPlayed || gameState !== 0) return;
+  const location = native._vale_capture_resume();
+  if (location < 0) return;
+  const start = native._vale_resume_buffer() >> 2;
+  const data = Array.from(native.HEAPF32.subarray(start, start + 10));
+  if (location === 2 && resumeRecord?.position && resumeRecord.data[9] === data[9]) {
+    data.splice(0, 5, ...resumeRecord.data.slice(0, 5));
+    writeResume({ data, position:true });
+  } else {
+    writeResume({ data, position:location === 1 });
+  }
+  return location;
+}
+
+function restoreResume() {
+  if (!resumeRecord) return;
+  native.HEAPF32.set(resumeRecord.data, native._vale_resume_buffer() >> 2);
+  native._vale_restore_resume(+resumeRecord.position);
+}
+
+function showContinue() {
+  if (resumeRecord || saved) {
+    $("play").textContent = "Continue";
+    $("status").textContent = resumeRecord?.position ? "Your journey awaits." : "Continue from the refuge.";
+  }
+}
 
 function load(key, fallback) {
   try { return Number(localStorage.getItem(key) ?? fallback) || fallback; }
@@ -33,6 +84,8 @@ function save(key, value) {
 function settings() {
   sound.music = $("music").checked;
   sound.effects = $("sfx").checked;
+  showEnemyBar = $("enemy-bar").checked;
+  lookSensitivity = Number($("sensitivity").value) || 1;
 
   touchSize = Math.max(85, Math.min(130, Number($("size").value) || 100));
   $("stage").style.setProperty("--scale", touchSize / 100);
@@ -47,6 +100,7 @@ $("settings").addEventListener("change", event => {
 });
 $("size").addEventListener("input", settings);
 settings();
+showContinue();
 
 async function get(url, type, startup) {
   for (let attempt = 0; ; attempt++) {
@@ -83,7 +137,7 @@ async function packed(names, signal, onPart) {
 }
 async function downloadGame(signal) {
   const [engine, wasmParts, assetParts] = await Promise.all([
-    import("./engine.mjs"), get("engine.wasm.json", "json", signal), get("assets.gz.json", "json", signal)
+    import("./engine.mjs?v=vale3"), get("engine.wasm.json", "json", signal), get("assets.gz.json", "json", signal)
   ]);
   let ready = 0;
   const total = wasmParts.length + assetParts.length;
@@ -140,9 +194,11 @@ async function bootstrap() {
     }
   }
   if (!native._vale_start(saved >>> 0)) throw Error("WebGL 2 could not start on this device.");
+  restoreResume();
   availableWidth = availableHeight = 0;
   resize();
   settings();
+  native._vale_preview();
   // Audio decoding can be slow on phones. The first frame can draw while it runs.
   setTimeout(() => {
     for (const [name, data] of clips) {
@@ -168,6 +224,7 @@ function resize() {
   stage.style.setProperty("--side", (fit ? Math.max(0, (w - h * aspect) / 2) : 0) + "px");
   stage.style.setProperty("--top", (fit ? Math.max(0, (h - w / aspect) / 2) : 0) + "px");
   native?._vale_resize(width, height);
+  if (running && paused) native._vale_preview();
 }
 new ResizeObserver(resize).observe(canvas);
 
@@ -179,20 +236,36 @@ function clearControls() {
   pending = 0;
 }
 
-function showPanel(status, button, allowSettings) {
+function showPanel(status, button, allowSettings, heading = "Paused") {
   clearControls();
   paused = true;
   if (prior) sound.ambience(prior, false);
   $("controls").hidden = true;
+  $("hud").hidden = true;
   $("panel").hidden = false;
+  stage.dataset.menu = "pause";
+  $("title").textContent = heading;
   $("status").textContent = status;
+  $("status").hidden = !status;
   $("play").textContent = button;
-  $("settings").hidden = !allowSettings;
+  $("options").hidden = !allowSettings;
+  $("options").setAttribute("aria-expanded", "false");
+  $("settings").hidden = true;
 }
 function pause() {
   if (!running || paused) return;
-  showPanel("Paused", "Resume", true);
+  captureResume();
+  showPanel("", "Continue", true);
   if (document.pointerLockElement) document.exitPointerLock();
+}
+function interrupt() {
+  if (!running || !hasPlayed || gameState !== 0) return;
+  if (captureResume() === 0) retreatOnContinue = true;
+  pause();
+  if (retreatOnContinue) {
+    $("status").textContent = "Combat interrupted. Continue from the refuge.";
+    $("status").hidden = false;
+  }
 }
 function syncView() {
   $("rotate-hint").hidden = !needsLandscape();
@@ -224,12 +297,19 @@ async function enterFullscreen() {
 }
 function resume() {
   if (needsLandscape()) {
-    showPanel("Landscape mode", "Resume", !startWhenLandscape);
+    showPanel("", "Continue", !startWhenLandscape, "Landscape mode");
     syncView();
     return;
   }
   startWhenLandscape = false;
+  if (retreatOnContinue) {
+    retreatOnContinue = false;
+    native._vale_retreat();
+    lastDistrict = -1;
+  }
+  hasPlayed = true;
   paused = false;
+  delete stage.dataset.menu;
   $("panel").hidden = true;
   $("controls").hidden = false;
   $("hud").hidden = false;
@@ -241,8 +321,8 @@ $("play").addEventListener("click", async () => {
   void enterFullscreen();
   if (running) {
     if (needsLandscape()) { syncView(); return; }
-    if (gameState !== 0) native._vale_reset();
-    resume();
+    if (gameState !== 0) restart();
+    else resume();
     return;
   }
   $("play").disabled = true;
@@ -261,7 +341,19 @@ $("play").addEventListener("click", async () => {
   } finally { $("play").disabled = false; }
 });
 $("pause").addEventListener("click", pause);
-$("restart").addEventListener("click", () => { native._vale_reset(); resume(); });
+function restart() {
+  native._vale_reset();
+  writeResume(null);
+  retreatOnContinue = false;
+  lastDistrict = -1;
+  gameState = 0;
+  resume();
+}
+$("restart").addEventListener("click", restart);
+$("options").addEventListener("click", () => {
+  $("settings").hidden = !$("settings").hidden;
+  $("options").setAttribute("aria-expanded", String(!$("settings").hidden));
+});
 $("fullscreen").addEventListener("click", () => { sound.unlock(); void enterFullscreen(); });
 $("enable-audio").addEventListener("click", () => { sound.unlock(); syncView(); });
 sound.onStateChange = syncView;
@@ -271,9 +363,10 @@ for (const name of ["fullscreenchange", "webkitfullscreenchange"]) {
   document.addEventListener(name, () => { lockLandscape(); syncView(); });
 }
 window.addEventListener("resize", syncView);
-window.addEventListener("blur", pause);
+window.addEventListener("blur", interrupt);
+window.addEventListener("pagehide", interrupt);
 syncView();
-document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) interrupt(); });
 canvas.addEventListener("webglcontextlost", event => {
   event.preventDefault();
   pause();
@@ -300,12 +393,17 @@ function tick(time) {
   look[0] = look[1] = pending = 0;
   const hud = native.HEAPF32.subarray(native._vale_hud() >> 2, (native._vale_hud() >> 2) + 35);
   prior = hud;
-  if (hud[28] !== saved) { saved = hud[28]; save("vale-save", saved); }
-  updateHud(hud);
+  const progressChanged = hud[28] !== saved;
+  if (progressChanged) { saved = hud[28]; save("vale-save", saved); }
+  updateHud(hud, dt, flags);
+  if (progressChanged || time >= nextSaveAt) {
+    nextSaveAt = time + 800;
+    captureResume();
+  }
   sound.events(flags);
   sound.ambience(hud, true);
 }
-function updateHud(hud) {
+function updateHud(hud, dt, flags) {
   const mission = hud[18], angle = hud[22];
   const arrow = Math.abs(angle) < .40 ? "↑" : Math.abs(angle) > 2.5 ? "↓" : angle > 0 ? "←" : "→";
   const progress = mission === 1 ? ` (${hud[19]}/${hud[20]})` : "";
@@ -313,7 +411,18 @@ function updateHud(hud) {
     (mission === 4 ? "" : ` · ${arrow} ${Math.round(hud[21])} m`);
   $("health").max = hud[1];
   $("health").value = hud[0];
-  $("health").hidden = hud[0] === hud[1] && hud[29] < .10;
+  const district = hud[12];
+  if (district !== lastDistrict) {
+    lastDistrict = district;
+    districtTimer = 2.3;
+    $("district").textContent = districts[district] ?? "";
+  }
+  districtTimer -= dt;
+  $("district").hidden = districtTimer <= 0;
+  $("district").style.opacity = Math.min(1, districtTimer / .6);
+  $("enemy").hidden = hud[23] >= 0 || hud[13] < 0 || !showEnemyBar;
+  $("enemy-health").value = Math.max(0, hud[13]);
+  $("combat-mark").hidden = hud[29] <= .15;
   $("boss").hidden = hud[23] < 0;
   $("boss-health").value = Math.max(0, hud[23]);
   $("boss-name").textContent = hud[24] === 4 ? "Blood Witch Matriarch" : "Arch-Wizard Malakor";
@@ -323,15 +432,38 @@ function updateHud(hud) {
   $("action").textContent = action;
   $("action").hidden = !action;
   $("attack").dataset.busy = $("guard").dataset.busy = String(!hud[34]);
+  if (flags & ((1 << 15) | (1 << 16))) {
+    cueTimer = 1.05;
+    $("combat-cue").textContent = flags & (1 << 16) ? "Riposte" : "Perfect parry";
+  }
+  cueTimer -= dt;
+  $("combat-cue").hidden = cueTimer <= 0;
+  $("combat-cue").style.opacity = Math.min(1, cueTimer * 3);
   if (hud[27] !== shownMessage) {
     shownMessage = hud[27];
-    const message = messages[shownMessage];
+    messageAge = 0;
+    messageLength = 0;
+    const message = shownMessage === 1 ? null : messages[shownMessage];
     $("message").hidden = !message;
-    if (message) [$("message-title").textContent, $("message-detail").textContent] = message;
+    if (message) {
+      $("message-title").textContent = message[0];
+      $("message-detail").textContent = "";
+    }
+  }
+  if (!$("message").hidden && messages[shownMessage]) {
+    messageAge += dt;
+    const detail = messages[shownMessage][1];
+    const length = Math.min(detail.length, Math.max(0, Math.floor((messageAge - .12) / .012)));
+    if (length !== messageLength) $("message-detail").textContent = detail.slice(0, length);
+    messageLength = length;
+    $("message").style.opacity = Math.max(0, Math.min(1, messageAge / .27, (5.5 - messageAge) / .6));
   }
   gameState = hud[11];
-  if (gameState !== 0) showPanel(gameState === 2 ? "The Vale claims another traveler." : "The realm is cleansed.",
-    gameState === 2 ? "Return to refuge" : "Begin again", false);
+  if (gameState !== 0) {
+    writeResume(null);
+    const died = gameState === 2;
+    showPanel("", died ? "Return to refuge" : "Begin again", false, died ? "You died" : "Realm cleansed");
+  }
 }
 
 window.addEventListener("keydown", event => {
@@ -368,7 +500,7 @@ canvas.addEventListener("pointerdown", event => {
 });
 canvas.addEventListener("pointermove", event => {
   if (paused || event.pointerType === "mouse") return;
-  const factor = 2.65 / Math.max(canvas.clientHeight, 360);
+  const factor = 2.65 * lookSensitivity / Math.max(canvas.clientHeight, 360);
   if (mover?.id === event.pointerId) {
     const radius = 48 * touchSize / 100;
     const dx = event.clientX - mover.sx, dy = event.clientY - mover.sy;
@@ -386,8 +518,8 @@ canvas.addEventListener("pointermove", event => {
 });
 document.addEventListener("mousemove", event => {
   if (!paused && document.pointerLockElement === canvas) {
-    look[0] += event.movementX * .0028;
-    look[1] += event.movementY * .0028;
+    look[0] += event.movementX * .0028 * lookSensitivity;
+    look[1] += event.movementY * .0028 * lookSensitivity;
   }
 });
 document.addEventListener("pointerlockchange", () => {
