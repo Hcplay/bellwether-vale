@@ -17,7 +17,10 @@ export const actions = {
   "16": "OFFER SEALS",
   "17": "CLEANSE SHRINE",
   "18": "REST AT FIRE",
-  "19": "OPEN CACHE"
+  "19": "OPEN CACHE",
+  "20": "TALK TO ALDRIC",
+  "21": "TALK TO MORWEN",
+  "22": "TALK TO VAELEN"
 };
 export const messages = [
   null,
@@ -136,7 +139,10 @@ export const messages = [
   [
     "FOOTING RESTORED",
     "Returned to the last solid ground."
-  ]
+  ],
+  ["WOUNDED KNIGHT ALDRIC", "Seek the Ash Graveyard shrines. Some battles can be left unfought."],
+  ["SWAMP HERMIT MORWEN", "The Mire Altar weeps. Cleanse it quietly, and the Blood Witch may leave you be."],
+  ["KEEPER VAELEN", "Ascend the causeway. Claim the Spire’s Crown, or test your steel against Malakor."]
 ];
 export const missions = {
   "0": "THROUGH THE CITADEL GATE",
@@ -155,3 +161,12 @@ export const missions = {
   "19": "EXPLORE THE CROWN OVERLOOK",
   "20": "CLEAR THE WARDEN'S ROAD"
 };
+
+
+export const districts = [
+  "Rampart Bridge", "Gatehouse", "Grand Staircase", "Courtyard", "Cursed Graveyard",
+  "Witch’s Swamp", "Obsidian Spire", "The Crossroads", "The Silent Chapel",
+  "Ferryman’s Bank", "The Old Watch", "The North Gate", "Mosswind Mill",
+  "Hollow Orchard", "Glassfen Monastery", "Widow’s Ossuary", "Flooded Cloister",
+  "Crown Overlook"
+];
