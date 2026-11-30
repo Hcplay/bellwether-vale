@@ -1,0 +1,6 @@
+/dist/
+/.sources/
+/local.properties
+*.keystore
+*.jks
+*.p12

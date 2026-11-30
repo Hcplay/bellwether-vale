@@ -1,0 +1,54 @@
+name: Build browser game
+
+on:
+  push:
+    branches: [main]
+    paths: [web/**, app/src/main/cpp/**, .github/workflows/web.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: browser-release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.21
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.21
+      - name: Build and check static game
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          bash web/build.sh
+          node --check dist/game.mjs
+          node --check dist/sound.mjs
+          python3 web/verify_dist.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bellwether-vale-web
+          path: dist/
+          if-no-files-found: error
+      - name: Update web-release branch
+        run: |
+          cp -a dist "$RUNNER_TEMP/vale-dist"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin web-release >/dev/null; then
+            git fetch --depth 1 origin web-release
+            git switch -C web-release FETCH_HEAD
+            git rm -r --ignore-unmatch .
+          else
+            git switch --orphan web-release
+          fi
+          cp -a "$RUNNER_TEMP/vale-dist/." .
+          touch .nojekyll
+          git add .nojekyll *.html *.css *.mjs *.json *.b64
+          git commit -m "Build browser game from ${GITHUB_SHA:0:12}" --allow-empty
+          git push origin HEAD:web-release

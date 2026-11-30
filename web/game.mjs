@@ -55,6 +55,7 @@ async function bootstrap() {
   native.FS.mkdirTree("/game");
   const view = new DataView(raw);
   const decoder = new TextDecoder();
+  const clips = [];
   for (let cursor = 0; cursor < raw.byteLength;) {
     const nameSize = view.getUint16(cursor, true);
     const size = view.getUint32(cursor + 2, true);
@@ -63,13 +64,14 @@ async function bootstrap() {
     cursor += nameSize;
     const content = new Uint8Array(raw, cursor, size);
     cursor += size;
-    if (name.startsWith("audio/")) sound.pcm(name.slice(6, -4), content);
+    if (name.startsWith("audio/")) clips.push(sound.decode(name.slice(6, -4), content));
     else {
       const path = "/game/" + name;
       native.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       native.FS.writeFile(path, content);
     }
   }
+  await Promise.allSettled(clips);
   if (!native._vale_start(saved >>> 0)) throw Error("WebGL 2 could not start on this device.");
   availableWidth = availableHeight = 0;
   resize();

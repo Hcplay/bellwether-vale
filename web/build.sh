@@ -14,4 +14,9 @@ done
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 -sEXPORTED_RUNTIME_METHODS=FS,HEAPF32 \
     -o "$out/engine.mjs"
 cp web/{index.html,style.css,game.mjs,sound.mjs,text.mjs} "$out/"
-python3 web/package_assets.py "$out"
+python3 web/package_assets.py binary "$out/engine.wasm"
+if [[ -d web/payload ]]; then
+    cp web/payload/assets.gz.* "$out/"
+else
+    python3 web/package_assets.py assets "$out"
+fi

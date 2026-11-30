@@ -13,18 +13,10 @@ export class Sound {
     this.context.resume().catch(() => {});
   }
 
-  pcm(name, raw) {
+  async decode(name, raw) {
     if (!this.context) return;
-    const channels = name.startsWith("score_") ? 2 : 1;
-    const frames = raw.length / (channels * 2);
-    const buffer = this.context.createBuffer(channels, frames, 22050);
-    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-    for (let channel = 0; channel < channels; channel++) {
-      const samples = buffer.getChannelData(channel);
-      for (let frame = 0; frame < frames; frame++) {
-        samples[frame] = view.getInt16((frame * channels + channel) * 2, true) / 32768;
-      }
-    }
+    const copy = raw.slice();
+    const buffer = await this.context.decodeAudioData(copy.buffer);
     this.clips.set(name, buffer);
   }
 
