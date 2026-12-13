@@ -108,8 +108,10 @@ struct CanvasPixel {
 
 class PixelCanvas {
 public:
+    PixelCanvas() : buf_(kCell * kCell) {}
+
     void clear() {
-        for (auto& p : buf_) p = CanvasPixel{};
+        std::fill(buf_.begin(), buf_.end(), CanvasPixel{});
     }
 
     void plot(int x, int y, float depth, float nx, float ny, float nz, uint8_t mat, uint8_t flags = FLAG_NONE) {
@@ -397,6 +399,7 @@ public:
                     continue;
                 }
 
+                if (px.mat >= MAT_COUNT) continue;
                 const bool emissive = (px.flags & FLAG_EMISSIVE) != 0;
                 const Vec3 n = Vec3{px.nx, px.ny, px.nz}.normalized();
                 float shade = 0.55f;
@@ -428,7 +431,7 @@ public:
     }
 
 private:
-    std::array<CanvasPixel, kCell * kCell> buf_{};
+    std::vector<CanvasPixel> buf_;
 };
 
 struct AnimPose {

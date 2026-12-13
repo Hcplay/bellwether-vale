@@ -11,6 +11,6 @@ done
 "${EMXX:-em++}" -std=c++17 -O3 -DNDEBUG -I"$native" -Iweb/compat \
     web/bridge.cpp "${sources[@]}" --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 \
     -sEXPORT_NAME=createVale -sENVIRONMENT=web -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
-    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 -sEXPORTED_RUNTIME_METHODS=FS,HEAPF32 \
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 -sSTACK_SIZE=262144 -sEXPORTED_RUNTIME_METHODS=FS,HEAPF32 \
     -o "$out/engine.mjs"
 python3 web/bundle.py "$@"
