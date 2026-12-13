@@ -10,7 +10,7 @@ void ProjectileSystem::buildMeshes() {
 
     // Glowing diamond/crystal orb for Witch hexes & Wizard arcane orbs
     MeshData orb;
-    MeshBuilder::addBoxBounds(orb, {-0.18f, -0.18f, -0.18f}, {0.18f, 0.18f, 0.18f}, 1.0f);
+    MeshBuilder::addDome(orb,.215f,5,8,true);
     orbMesh_ = orb.uploadToGpu();
 
     // Elongated dark arrow bolt
@@ -18,16 +18,13 @@ void ProjectileSystem::buildMeshes() {
     MeshBuilder::addBoxBounds(arrow, {-0.05f, -0.05f, -0.45f}, {0.05f, 0.05f, 0.45f}, 1.0f);
     arrowMesh_ = arrow.uploadToGpu();
 
-    // Flat ground sigil ring
-    MeshData sigil;
-    MeshBuilder::addBoxBounds(sigil, {-2.2f, 0.02f, -2.2f}, {2.2f, 0.12f, 2.2f}, 1.0f);
-    sigilMesh_ = sigil.uploadToGpu();
+
 }
 
 void ProjectileSystem::destroyMeshes() {
     orbMesh_.destroy();
     arrowMesh_.destroy();
-    sigilMesh_.destroy();
+
 }
 
 void ProjectileSystem::clear() {
@@ -170,23 +167,25 @@ ProjectileUpdateResult ProjectileSystem::update(float dt,
 }
 
 void ProjectileSystem::draw(Renderer& renderer, float timeSec) const {
-    const GLuint whiteTex = renderer.getTexture(TextureId::ArchStone);
+    const GLuint whiteTex = renderer.getTexture(TextureId::VertexColor);
     for (const auto& p : projectiles_) {
         if (!p.active) continue;
         RenderBatch b;
         b.textureId = whiteTex;
         b.metallic = 0.5f;
         if (p.type == PROJ_GROUND_SIGIL) {
-            b.mesh = &sigilMesh_;
-            const float pulse = 0.85f + 0.25f * std::sin(timeSec * 16.0f);
-            b.model = Mat4::translation(p.position) * Mat4::scale({pulse, 1.0f, pulse});
-            b.tint = {0.82f, 0.25f, 1.0f, 1.0f};
+            const Vec3 at=p.position+Vec3{0,.09f,0};
+            renderer.drawHalo(at,p.radius,{1,.22f,.12f,1},timeSec);
+            renderer.drawHalo(at,p.radius*p.lifeSec/p.maxLifeSec,{1,.65f,.24f,1},-timeSec);
+            continue;
         } else if (p.type == PROJ_ARROW) {
             b.mesh = &arrowMesh_;
             const float yaw = std::atan2(p.velocity.x, p.velocity.z);
             b.model = Mat4::translation(p.position) * Mat4::rotationY(yaw);
             b.tint = {0.72f, 0.68f, 0.58f, 1.0f};
         } else {
+            b.emission=.98f;
+            renderer.drawHalo(p.position,.31f,{1,.66f,.27f,1},timeSec*4);
             b.mesh = &orbMesh_;
             b.model = Mat4::translation(p.position) * Mat4::rotationY(timeSec * 6.0f) * Mat4::rotationX(timeSec * 4.5f);
             if (p.deflected) {

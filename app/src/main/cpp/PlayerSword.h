@@ -99,6 +99,9 @@ public:
     void setPosition(const Vec3& p) { pos_ = p; }
     float getYawRad() const { return yawRad_; }
     float getPitchRad() const { return pitchRad_; }
+    float dodgeReadiness() const { return clampf(1.0f - dodgeCooldown_ / 0.65f, 0, 1); }
+    void setMotion(float amount) { motion_ = clampf(amount, 0, 1); }
+    void setDamageScale(float scale) { damageScale_ = scale; }
     float getHp() const { return hp_; }
     float getMaxHp() const { return cfg_.maxHp; }
     float getStamina() const { return stamina_; }
@@ -133,6 +136,10 @@ private:
     float bobWeight_ = 0.0f;
     float footstepTimer_ = 0.0f;
 
+    float motion_ = 1.0f;
+    float damageScale_ = 1.0f;
+    float attackBuffer_ = 0;
+    float jumpBuffer_ = 0;
     float cameraTrauma_ = 0.0f;
     float traumaSeedTime_ = 0.0f;
 

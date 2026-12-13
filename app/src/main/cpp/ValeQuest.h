@@ -8,14 +8,16 @@ namespace psx {
 
 enum class ValeSite : int {
     None, Keeper, Hearth, Inscription, MoonBell, AshBell, ThornBell,
-    Ferryman, Locket, WatchChest, Shortcut, Lantern, Echo, Gate, MillSeal, OrchardSeal, Monastery
+    Ferryman, Locket, WatchChest, Shortcut, Lantern, Echo, Gate, MillSeal, OrchardSeal, Monastery, FireBasin = 23, Beacon, Pilgrim
 };
 
 enum class ValeMessage : int {
     None, Arrival, Keeper, Rested, Inscription, BellOne, BellTwo, BellWrong,
     BellSeal, Ferryman, FoundLocket, RiverSeal, WatchLocked, WatchReward,
     Shortcut, Lantern, Echo, GateLocked, Finale, RoadWarden, RoadCleared, GateOpening, MillRecovered, OrchardRecovered,
-    MonasteryLocked, MonasteryBlessing, OssuaryCache, CloisterCache, SpireCache, FootingRestored, Aldric, Morwen, Vaelen
+    MonasteryLocked, MonasteryBlessing, OssuaryCache, CloisterCache, SpireCache, FootingRestored, Aldric, Morwen, Vaelen,
+    FireRested, RelicChest, Shrine, MoonRelic, Chalice, CrownRelic, Mire, WitchFalls, CantorFalls, WardenGift,
+    FlameLit, FlameReturned, FireMissing, NeedCantor, PilgrimSaved, SpiritReleased
 };
 
 struct ValePoint {
@@ -29,7 +31,7 @@ public:
     static constexpr Vec3 kHearth = {-5.0f, 0.0f, 2.0f};
     static constexpr Vec3 kWatchKnight = {-30.0f, 0.0f, -55.0f};
     static constexpr uint32_t kFinale = 1u << 10;
-    static constexpr uint32_t kSaveMask = (1u << 18) - 1;
+    static constexpr uint32_t kSaveMask = (1u << 24) - 1;
     static constexpr int kRoadWardenId = 104;
     static constexpr Vec3 kRoadWarden = {4.4f, 0.0f, -13.0f};
     static constexpr float kGateOpeningSeconds = 1.55f;
@@ -38,8 +40,23 @@ public:
     static constexpr Vec3 kMonastery{-51.0f, 0.0f, -103.0f};
     static const std::array<ValePoint, 16> kPoints;
 
+    // Each road has a fork, a guardian and a north beacon. Pick the route
+    // once per campaign. All three stages use the same coordinates as the HUD.
+    void setRoute(unsigned seed) { route_ = seed % 128; }
+    int route() const { return route_; }
+    Vec3 basin() const { return route_ & 1 ? Vec3{-11,0,-10} : Vec3{12,0,-10}; }
+    Vec3 cantor() const { return route_ & 2 ? Vec3{-6,0,-35} : Vec3{7,0,-33}; }
+    Vec3 beacon() const { return route_ & 4 ? Vec3{-7,0,-62} : Vec3{8,0,-61}; }
+    bool lit() const { return has(1u << 21); }
+    bool silenced() const { return has(1u << 22); }
+    bool rekindled() const { return has(1u << 23); }
+    void defeatCantor() { flags_ |= 1u << 22; show(ValeMessage::CantorFalls); }
     void restore(uint32_t flags);
     void tick(float dt);
+    int bellProgress() const { return bellProgress_; }
+    bool readStone() const { return has(kReadStone); }
+    bool seeksLocket() const { return has(kTalkedFerryman) && !locketFound(); }
+    int messageSerial() const { return messageSerial_; }
     ValeSite findTarget(const Vec3& position, float yaw) const;
     void activate(ValeSite site, bool watchKnightDefeated);
     void encounterRoadWarden();
@@ -86,8 +103,12 @@ private:
     static constexpr uint32_t kOrchardSeal = 1u << 13;
     static constexpr uint32_t kMonasterySeal = 1u << 14;
 
+    static constexpr uint32_t kReadStone = 1u << 18;
+    static constexpr uint32_t kBellSteps = 3u << 19;
+    int messageSerial_ = 0;
     bool has(uint32_t mask) const { return (flags_ & mask) != 0; }
     bool isAvailable(ValeSite site) const;
+    int route_ = 0;
     uint32_t flags_ = 0;
     int bellProgress_ = 0;
     std::array<float, 3> bellRingTimes_{};

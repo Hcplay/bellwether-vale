@@ -153,7 +153,8 @@ void MissionSystem::update(const Vec3& playerPos,
         }
         if (relic.collected) {
             ++eggCount;
-        } else if (!foundUncollectedEgg) {
+        } else if (!foundUncollectedEgg || (relic.position-playerPos).lengthSq() <
+                   (nextEggPos-playerPos).lengthSq()) {
             nextEggPos = relic.position;
             foundUncollectedEgg = true;
         }
@@ -171,7 +172,8 @@ void MissionSystem::update(const Vec3& playerPos,
             ++totalShrines;
             if (obj.activated) {
                 ++shrinesCleansed;
-            } else if (!foundUncleansed) {
+            } else if (!foundUncleansed || (obj.position-playerPos).lengthSq() <
+                       (nextShrine-playerPos).lengthSq()) {
                 nextShrine = obj.position;
                 foundUncleansed = true;
             }
@@ -196,7 +198,7 @@ void MissionSystem::update(const Vec3& playerPos,
     // Stage 1: Light 3 Cursed Shrines & discover at least 1 Hidden Relic in the Ash Graveyard
     if (status_.currentMission == MISSION_CLEANSE_SHRINES) {
         const int shrineTarget = totalShrines > 0 ? totalShrines : 3;
-        const bool hasOneRelic = status_.easterEggsFound >= 1;
+        const bool hasOneRelic = status_.relicsCollected >= 1;
         status_.progress = shrinesCleansed + (hasOneRelic ? 1 : 0);
         status_.target = shrineTarget + 1;
         status_.waypoint = foundUncleansed ? nextShrine : nextEggPos;
@@ -205,16 +207,18 @@ void MissionSystem::update(const Vec3& playerPos,
         }
     }
 
+    // The Drowned Choir can lead a player here before the main quest.
+    const float dAltar = std::hypot(playerPos.x - kMireAltarPos.x, playerPos.z - kMireAltarPos.z);
+    if (dAltar <= kMireAltarRadius && !status_.mireAltarCleansed) {
+        status_.mireAltarCleansed = true;
+        status_.activeBanner = "Mire Altar cleansed! The swamp's curse lifts.";
+        status_.bannerTimer = kBannerDurationSec;
+        status_.justDiscoveredEvent = true;
+    }
+
     // Stage 2: Meet Swamp Hermit Morwen & cleanse the Mire Altar (Witch encounter is optional)
     if (status_.currentMission == MISSION_SLAY_BLOOD_WITCH) {
         const bool morwenSpoken = npcs_.size() > 1 && npcs_[1].spoken;
-        const float dAltar = std::hypot(playerPos.x - kMireAltarPos.x, playerPos.z - kMireAltarPos.z);
-        if (dAltar <= kMireAltarRadius && !status_.mireAltarCleansed) {
-            status_.mireAltarCleansed = true;
-            status_.activeBanner = "Mire Altar cleansed! The swamp's curse lifts.";
-            status_.bannerTimer = kBannerDurationSec;
-            status_.justDiscoveredEvent = true;
-        }
         const bool altarDone = status_.mireAltarCleansed || bloodWitchDefeated;
         status_.progress = (morwenSpoken ? 1 : 0) + (altarDone ? 1 : 0);
         status_.target = 2;

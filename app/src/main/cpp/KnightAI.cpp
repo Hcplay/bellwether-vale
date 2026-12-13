@@ -60,6 +60,18 @@ Vec3 KnightManager::computePursuitTarget(const KnightEntity& knight,
         return playerPos;
     }
 
+    // Citadel stairs do not exist in the Vale. Steer around nearby props
+    // using a free lateral probe instead of chasing an imaginary gatehouse.
+    if (knight.id >= 100) {
+        Vec3 delta = playerPos - knight.pos;
+        delta.y = 0;
+        const Vec3 side{-delta.z,0,delta.x};
+        for (float sign : {knight.strafeSign, -knight.strafeSign}) {
+            const Vec3 probe = knight.pos + side.normalized() * (sign * 1.9f) + delta.normalized() * .6f;
+            if (physics.hasLineOfSightXZ(knight.pos, probe, knight.pos.y + .52f)) return probe;
+        }
+        return playerPos;
+    }
     const Vec3 kPos = knight.pos;
 
     // 2. If knight is in courtyard aisles alongside staircase (|x| > 3.35, z > -19.5, y < 3.0),
@@ -151,12 +163,15 @@ KnightStepResult KnightManager::update(float dt,
         const float fullDist = toPlayer.length();
         const float targetYawToPlayer = yawFromDirXZ(toPlayer.x, toPlayer.z, k.yawRad);
 
-        if (playerInSanctuary && k.aggroed) {
+        const bool disengage = fullDist > cfg_.aggroRange + 9.0f;
+        if ((playerInSanctuary || disengage) && k.aggroed) {
             k.aggroed = false;
             k.state = KNIGHT_IDLE;
             k.stateTimer = 0.0f;
         }
-        if (!playerInSanctuary && !k.aggroed && fullDist <= cfg_.aggroRange) {
+        if (!k.aggroed && fullDist > cfg_.aggroRange + 5 && k.grounded) continue;
+        if (!playerInSanctuary && !k.aggroed && fullDist <= cfg_.aggroRange &&
+            physics.hasLineOfSightXZ(k.pos, playerPos, std::min(k.pos.y, playerPos.y)+1.2f)) {
             k.aggroed = true;
             k.state = KNIGHT_CHASE;
             k.stateTimer = 0.0f;
@@ -226,7 +241,7 @@ KnightStepResult KnightManager::update(float dt,
                 if (clear && tactics.attack >= 0.50f) {
                     k.state = KNIGHT_WINDUP;
                     k.stateTimer = 0.0f;
-                    k.stateDuration = cfg_.windupDurationSec;
+                    k.stateDuration = k.id == 104 ? .61f : (k.id % 2 ? .49f : .4f);
                     k.attackHitChecked = false;
                 }
                 break;
@@ -249,14 +264,14 @@ KnightStepResult KnightManager::update(float dt,
 
             case KNIGHT_WINDUP: {
                 // Track player slowly during early windup, lock angle late in windup for fairness
-                if (k.stateTimer < cfg_.windupDurationSec * 0.65f) {
+                if (k.stateTimer < k.stateDuration * 0.65f) {
                     k.yawRad = moveTowardsAngle(k.yawRad, targetYawToPlayer, 5.5f * dt);
                 }
                 // Slight forward creep while raising sword overhead
                 const Vec3 fwd = forwardFromYaw(k.yawRad);
                 desiredHorizVel = fwd * 1.25f;
 
-                if (k.stateTimer >= cfg_.windupDurationSec) {
+                if (k.stateTimer >= k.stateDuration) {
                     k.state = KNIGHT_SLASH;
                     k.stateTimer = 0.0f;
                     k.stateDuration = cfg_.slashDurationSec;
@@ -281,7 +296,8 @@ KnightStepResult KnightManager::update(float dt,
                         Vec3 dirToP{toPlayer.x, 0.0f, toPlayer.z};
                         dirToP = dirToP.normalized();
                         const float facingDot = Vec3::dot(fwd, dirToP);
-                        if (facingDot >= 0.35f) {
+                        if (facingDot >= 0.35f && physics.hasLineOfSightXZ(k.pos,playerPos,
+                                std::min(k.pos.y,playerPos.y)+.55f)) {
                             KnightStrikeEvent ev;
                             ev.knightIndex = i;
                             ev.damage = cfg_.attackDamage;
@@ -302,7 +318,9 @@ KnightStepResult KnightManager::update(float dt,
             case KNIGHT_RECOVER: {
                 k.yawRad = moveTowardsAngle(k.yawRad, targetYawToPlayer, 2.2f * dt);
                 if (k.stateTimer >= cfg_.recoverDurationSec) {
-                    k.state = KNIGHT_CHASE;
+                    k.strafeSign *= -1;
+                    k.strafeTimer = k.id == 104 ? .65f : .35f;
+                    k.state = KNIGHT_STRAFE;
                     k.stateTimer = 0.0f;
                     k.stateDuration = 1.0f;
                 }
@@ -324,8 +342,8 @@ KnightStepResult KnightManager::update(float dt,
 
         // Smooth acceleration + additive knockback
         const float blend = clampf(16.0f * dt, 0.0f, 1.0f);
-        k.vel.x = lerpf(k.vel.x, desiredHorizVel.x, blend) + k.knockbackVel.x;
-        k.vel.z = lerpf(k.vel.z, desiredHorizVel.z, blend) + k.knockbackVel.z;
+        k.vel.x = lerpf(k.vel.x, desiredHorizVel.x + k.knockbackVel.x, blend);
+        k.vel.z = lerpf(k.vel.z, desiredHorizVel.z + k.knockbackVel.z, blend);
 
         MoveResult mr = physics.moveCapsule(k.pos, k.vel, cfg_.radius, cfg_.height,
                                             dt, k.grounded, cfg_.gravity, cfg_.stairStepSnapHeight);
@@ -369,16 +387,21 @@ void KnightManager::resolvePlayerCollision(Vec3& playerPos, float playerRadius, 
 
 void KnightManager::draw(Renderer& renderer, const KnightModel& model) const {
     for (const KnightEntity& k : knights_) {
-        const float poseTime = samplePoseTime(k.stateTimer, k.state == KNIGHT_SLASH ? 16.0f : 12.0f);
-        const float stride = std::floor(k.runPhaseRad / 0.67f) * 0.67f;
+        if (!renderer.visible(k.pos, 3.f, 55.f)) continue;
+        const float poseTime = k.stateTimer;
+        const float stride = k.runPhaseRad;
         const KnightPose pose = model.evaluatePose(k.state, poseTime, k.stateDuration, stride);
-        Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};
+        Vec4 tint = k.id == 104 ? Vec4{1.26f,1.04f,.90f,1} :
+                    k.id % 2 ? Vec4{.91f,1.07f,1.16f,1} : Vec4{1,1,1,1};
+        if (k.state == KNIGHT_WINDUP) tint = {1.64f, .76f, .55f, 1};
+        if (k.state == KNIGHT_STAGGER) tint = {1.3f,1.48f,1.6f,1};
         if (k.hitFlashTimer > 0.0f) {
             const float f = clampf(k.hitFlashTimer / 0.14f, 0.0f, 1.0f);
             tint = {1.0f + 0.55f * f, 1.0f - 0.55f * f, 1.0f - 0.55f * f, 1.0f};
         } else if (k.state == KNIGHT_DEAD) {
             tint = {0.72f, 0.74f, 0.72f, 1.0f};
         }
+        renderer.drawShadow(k.pos,.71f);
         model.draw(renderer, k.pos, k.yawRad, pose, tint);
     }
 }

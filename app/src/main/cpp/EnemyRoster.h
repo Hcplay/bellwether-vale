@@ -20,7 +20,8 @@ enum EnemyArchetype : int32_t {
     ENEMY_WITCH = 2,
     ENEMY_WIZARD = 3,
     BOSS_BLOOD_WITCH = 4,
-    BOSS_ARCH_WIZARD = 5
+    BOSS_ARCH_WIZARD = 5,
+    ENEMY_CANTOR = 6
 };
 
 enum EnemyAnimState : int32_t {
@@ -51,6 +52,7 @@ struct EnemyEntity {
     float staggerTimer = 0.0f;
     float hitFlashTimer = 0.0f;
     float castTimer = 0.0f;
+    float windup = .48f;
     float animTime = 0.0f;
     float attackAnimTimer = 0.0f;
     float deadTimer = 0.0f;
@@ -79,6 +81,10 @@ public:
     void resetAll(bool populate = true);
 
     void spawnRealmEnemies();
+    void spawnValeEnemies(Vec3 cantor, bool silenced);
+    void interrupt(Vec3 origin, float radius, const PhysicsWorld& physics);
+    void restoreDefeated(uint32_t mask);
+    uint32_t defeatedMask() const;
     void spawnSummonedSkeleton(const Vec3& pos);
 
     EnemyRosterStepResult update(float dt,
@@ -96,7 +102,7 @@ public:
                              float damage,
                              PlayerController& player,
                              const PhysicsWorld& physics,
-                             bool& outKilled);
+                             int& kills, Vec3& impact);
 
     void resolvePlayerCollision(Vec3& position, float radius, float height, const PhysicsWorld& physics);
     int checkDeflectedProjectiles(ProjectileSystem& projectiles);
@@ -110,6 +116,7 @@ public:
 private:
     std::vector<EnemyEntity> enemies_;
     int nextId_ = 1;
+    GpuMesh robe_, mantle_, mask_, crown_, eyes_;
     GpuMesh torsoMesh_;
     GpuMesh headMesh_;
     GpuMesh hatMesh_;

@@ -2,6 +2,7 @@
 #include "EnemyBrain.h"
 #include "MeshAssetLoader.h"
 #include "Terrain.h"
+#include "ValeLevel.h"
 
 #include <cmath>
 
@@ -18,18 +19,54 @@ void EnemyRoster::buildMeshes(AAssetManager* /*assetManager*/) {
         MeshBuilder::addBoxBounds(md, minB, maxB, 1.0f);
         return md.uploadToGpu();
     };
-    torsoMesh_       = makeBox({-0.20f, -0.22f, -0.12f}, {0.20f, 0.30f, 0.12f});
-    headMesh_        = makeBox({-0.13f,  0.00f, -0.13f}, {0.13f, 0.26f, 0.13f});
-    hatMesh_         = makeBox({-0.18f,  0.00f, -0.18f}, {0.18f, 0.22f, 0.18f});
-    upperArmMesh_    = makeBox({-0.06f, -0.28f, -0.06f}, {0.06f, 0.04f, 0.06f});
-    lowerArmMesh_    = makeBox({-0.05f, -0.26f, -0.05f}, {0.05f, 0.02f, 0.05f});
-    legMesh_         = makeBox({-0.07f, -0.72f, -0.07f}, {0.07f, 0.02f, 0.07f});
+    MeshData ribs, skull, hood, arm, leg, lower, robe, mantle, mask, crown, eyes;
+    auto section = [](MeshData& into, Vec3 at, Vec3 extent, uint32_t color) {
+        MeshData unit;
+        MeshBuilder::addDome(unit,1,5,9,true,{},{1,1},color);
+        into.append(unit,Mat4::translation(at)*Mat4::scale(extent));
+    };
+    const auto bone = packRgba8(229,211,175), ink = packRgba8(22,21,32), gold = packRgba8(236,179,87);
+    section(ribs,{0,.05f,0},{.07f,.32f,.078f},bone);
+    for(int i=0;i<4;i++) section(ribs,{0,.03f+i*.07f,0},{.16f+.019f*i,.029f,.115f},bone);
+    section(ribs,{0,-.18f,0},{.175f,.083f,.111f},bone);
+    section(skull,{0,.16f,0},{.142f,.163f,.137f},bone);
+    section(skull,{0,.038f,.065f},{.099f,.052f,.089f},bone);
+    for (float x:{-.057f,.057f}) {
+        section(skull,{x,.135f,.114f},{.047f,.046f,.023f},ink);
+        section(eyes,{x,.136f,.145f},{.023f,.012f,.013f},0xffffffffu);
+    }
+    MeshBuilder::addLatheProfile(hood,{{.20f,-.277f},{.268f,-.218f},{.155f,-.019f},
+        {.154f,.038f},{.082f,.135f},{.003f,.206f}},10);
+    MeshBuilder::addLatheProfile(robe,{{.364f,-.89f},{.354f,-.832f},{.22f,-.38f},
+        {.16f,-.12f},{.226f,.22f},{.12f,.342f}},12);
+    MeshBuilder::addLatheProfile(robe,{{.367f,-.888f},{.36f,-.855f}},12,{},{1,1},gold);
+    MeshBuilder::addLatheProfile(mantle,{{.31f,.136f},{.348f,.203f},{.18f,.366f}},12);
+    section(mantle,{0,.24f,.266f},{.05f,.069f,.032f},gold);
+    section(mask,{0,.13f,.068f},{.135f,.17f,.073f},ink);
+    for(int i=0;i<9;i++){
+        float a=i*kTwoPi/9;
+        MeshData point;
+        MeshBuilder::addCylinder(point,.046f,0,.131f+.048f*(i%2),5,1,true,{},{1,1},gold);
+        crown.append(point,Mat4::rotationY(a)*Mat4::translation({0,.24f,.157f})*Mat4::rotationX(.33f));
+    }
+    section(arm,{0,-.122f,0},{.066f,.168f,.066f},bone);
+    section(arm,{0,0,0},{.092f,.081f,.096f},gold);
+    section(lower,{0,-.106f,0},{.055f,.162f,.056f},bone);
+    section(lower,{0,-.23f,0},{.067f,.067f,.068f},bone);
+    for(float y:{-.17f,-.53f}) section(leg,{0,y,0},{.064f,.196f,.061f},bone);
+    section(leg,{0,-.35f,.022f},{.076f,.075f,.077f},gold);
+    section(leg,{0,-.661f,.057f},{.082f,.062f,.135f},ink);
+    torsoMesh_=ribs.uploadToGpu(); headMesh_=skull.uploadToGpu(); hatMesh_=hood.uploadToGpu();
+    upperArmMesh_=arm.uploadToGpu(); lowerArmMesh_=lower.uploadToGpu(); legMesh_=leg.uploadToGpu();
+    robe_=robe.uploadToGpu(); mantle_=mantle.uploadToGpu(); mask_=mask.uploadToGpu();
+    crown_=crown.uploadToGpu(); eyes_=eyes.uploadToGpu();
     weaponSwordMesh_ = makeBox({-0.03f, -0.05f, -0.03f}, {0.03f, 0.72f, 0.03f});
     weaponBowMesh_   = makeBox({-0.03f, -0.45f, -0.04f}, {0.03f, 0.45f, 0.08f});
     weaponStaffMesh_ = makeBox({-0.035f,-0.25f, -0.035f},{0.035f,1.15f, 0.035f});
 }
 
 void EnemyRoster::destroyMeshes() {
+    robe_.destroy(); mantle_.destroy(); mask_.destroy(); crown_.destroy(); eyes_.destroy();
     torsoMesh_.destroy();
     headMesh_.destroy();
     hatMesh_.destroy();
@@ -47,6 +84,53 @@ void EnemyRoster::resetAll(bool populate) {
     if (populate) spawnRealmEnemies();
 }
 
+void EnemyRoster::spawnValeEnemies(Vec3 cantor, bool silenced) {
+    auto place = [&](EnemyArchetype type, float x, float z, float hp, float range) {
+        EnemyEntity e;
+        e.type=type;
+        e.id=nextId_++;
+        e.spawnPos=e.position={x,ValeLevel::height(x,z),z};
+        e.hp=e.maxHp=hp;
+        e.aggroRange=range;
+        e.attackRange=type==ENEMY_SKELETON ? 2.1f : range-1;
+        e.scale=type==ENEMY_CANTOR ? 1.36f : 1.0f;
+        e.height=1.76f*e.scale;
+        e.moveSpeed=type==ENEMY_CANTOR ? 2.3f : 3.1f;
+        enemies_.push_back(e);
+    };
+    place(ENEMY_SKELETON,-17,-13,54,6);
+    place(ENEMY_ARCHER,40,-31,48,10);
+    place(ENEMY_WITCH,-47,-45,84,11);
+    place(ENEMY_SKELETON,53,-40,63,8);
+    place(ENEMY_CANTOR,cantor.x,cantor.z,138,14);
+    if (silenced) restoreDefeated(1u << 4);
+}
+
+uint32_t EnemyRoster::defeatedMask() const {
+    uint32_t mask=0;
+    for (const auto& e:enemies_) if (!e.alive && e.id<=24) mask |= 1u << (e.id-1);
+    return mask;
+}
+void EnemyRoster::restoreDefeated(uint32_t mask) {
+    for (auto& e:enemies_) if (e.id<=24 && (mask & (1u << (e.id-1)))) {
+        e.alive=false;
+        e.hp=0;
+        e.deadTimer=2;
+    }
+}
+void EnemyRoster::interrupt(Vec3 origin, float radius, const PhysicsWorld& physics) {
+    for (auto& e:enemies_) {
+        if (!e.alive || (e.position-origin).lengthSq()>radius*radius ||
+            !physics.hasLineOfSightXZ(origin,e.position,origin.y+.82f)) continue;
+        e.castTimer=0;
+        e.attackAnimTimer=0;
+        e.staggerTimer=1.6f;
+        e.cooldownTimer=1.9f;
+        e.hitFlashTimer=.22f;
+        e.velocity=(e.position-origin).normalized()*3;
+    }
+}
+
 void EnemyRoster::spawnRealmEnemies() {
     auto add = [&](EnemyArchetype type, float x, float z) {
         EnemyEntity e;
@@ -56,6 +140,7 @@ void EnemyRoster::spawnRealmEnemies() {
         e.spawnPos = {x, y, z};
         e.position = e.spawnPos;
         switch (type) {
+            case ENEMY_CANTOR: break; // Vale only
             case ENEMY_SKELETON:
                 e.hp = e.maxHp = 65.0f;
                 e.moveSpeed = 3.9f;
@@ -175,6 +260,13 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
         if (e.cooldownTimer > 0.0f) e.cooldownTimer = std::max(0.0f, e.cooldownTimer - dt);
         if (e.attackAnimTimer > 0.0f) e.attackAnimTimer = std::max(0.0f, e.attackAnimTimer - dt);
 
+        const Vec3 toPlayer = playerPos - e.position;
+        const float distXZ = std::hypot(toPlayer.x, toPlayer.z);
+        const bool isBoss = e.type == BOSS_BLOOD_WITCH || e.type == BOSS_ARCH_WIZARD || e.type == ENEMY_CANTOR;
+        if (isBoss && distXZ <= e.aggroRange + 3) {
+            res.activeBossHpNorm=e.hp/e.maxHp;
+            res.activeBossType=e.type;
+        }
         if (e.staggerTimer > 0.0f) {
             e.staggerTimer = std::max(0.0f, e.staggerTimer - dt);
             e.animState = ANIM_STAGGER;
@@ -185,15 +277,6 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
             e.velocity = mv.velocity;
             e.grounded = mv.grounded;
             continue;
-        }
-
-        const Vec3 toPlayer = playerPos - e.position;
-        const float distXZ = std::hypot(toPlayer.x, toPlayer.z);
-        const bool isBoss = (e.type == BOSS_BLOOD_WITCH || e.type == BOSS_ARCH_WIZARD);
-
-        if (isBoss && distXZ <= e.aggroRange + 4.0f) {
-            res.activeBossHpNorm = clampf(e.hp / std::max(1.0f, e.maxHp), 0.0f, 1.0f);
-            res.activeBossType = static_cast<int>(e.type);
         }
 
         if (distXZ > e.aggroRange) {
@@ -229,13 +312,13 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
                         !playerInvulnerable) {
                         res.playerDamage += 12.0f;
                         res.hitSourcePos = e.position;
-                        res.audioFlags |= AUDIO_PLAYER_HURT;
+                        e.cooldownTimer = 1.38f;
                     }
                 }
             } else if (attack) {
                 e.velocity.x = 0.0f;
                 e.velocity.z = 0.0f;
-                e.castTimer = 0.34f;
+                e.castTimer = e.windup = 0.48f;
             } else {
                 e.velocity.x = dirXZ.x * e.moveSpeed * tactics.advance;
                 e.velocity.z = dirXZ.z * e.moveSpeed * tactics.advance;
@@ -254,7 +337,7 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
                 releaseCast = e.castTimer == 0.0f && canSee && distXZ <= e.attackRange + 1.0f;
                 if (e.castTimer == 0.0f && !releaseCast) e.cooldownTimer = 0.55f;
             } else if (attack) {
-                e.castTimer = isBoss ? 0.70f : 0.48f;
+                e.castTimer = e.windup = isBoss ? .85f : .65f;
                 if (e.type != ENEMY_ARCHER) res.audioFlags |= AUDIO_MAGIC_CAST;
             }
             if (releaseCast) {
@@ -265,6 +348,17 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
                 if (e.type == ENEMY_ARCHER) {
                     projectiles.spawn(PROJ_ARROW, muzzle, aim * 16.5f, 14.0f, true, 0.0f, e.id);
                     e.cooldownTimer = 1.95f;
+                } else if (e.type == ENEMY_CANTOR) {
+                    if (e.phase == 1 && e.hp <= e.maxHp * .60f) {
+                        e.phase = 2;
+                        res.audioFlags |= AUDIO_BOSS_PHASE;
+                    }
+                    if (e.phase == 2 && ++e.casts % 2) {
+                        projectiles.spawn(PROJ_GROUND_SIGIL,playerPos,{},17);
+                    } else {
+                        projectiles.spawn(PROJ_HEX_BOLT,muzzle,aim*8.2f,13,true,.85f,e.id);
+                    }
+                    e.cooldownTimer = e.phase == 1 ? 2.15f : 1.6f;
                 } else if (e.type == ENEMY_WITCH) {
                     projectiles.spawn(PROJ_HEX_BOLT, muzzle, aim * 11.5f, 18.0f, true, 1.4f, e.id);
                     e.cooldownTimer = 2.25f;
@@ -284,6 +378,7 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
                     }
                     if (e.hp < e.maxHp * 0.55f && e.phase == 1) {
                         e.phase = 2;
+                        res.audioFlags |= AUDIO_BOSS_PHASE;
                         pendingSummons.push_back({e.position.x - 3.5f, e.position.y, e.position.z + 2.0f});
                         pendingSummons.push_back({e.position.x + 3.5f, e.position.y, e.position.z + 2.0f});
                     }
@@ -295,7 +390,8 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
                         projectiles.spawn(PROJ_GROUND_SIGIL, playerPos, {}, 19.0f);
                     }
                     ++e.casts;
-                    if (e.hp < e.maxHp * 0.5f) {
+                    if (e.hp < e.maxHp * 0.5f && e.phase == 1) {
+                        res.audioFlags |= AUDIO_BOSS_PHASE;
                         e.phase = 2;
                     }
                     e.cooldownTimer = (e.phase == 2) ? 2.65f : 3.15f;
@@ -342,8 +438,8 @@ bool EnemyRoster::applyPlayerSwordHit(const Vec3& origin,
                                       float damage,
                                       PlayerController& player,
                                       const PhysicsWorld& physics,
-                                      bool& outKilled) {
-    outKilled = false;
+                                      int& kills, Vec3& impact) {
+    kills = 0;
     bool hitAny = false;
     for (auto& e : enemies_) {
         if (!e.alive) continue;
@@ -359,14 +455,18 @@ bool EnemyRoster::applyPlayerSwordHit(const Vec3& origin,
         player.markKnightHitThisSwing(hitKey);
         e.hp -= damage;
         e.hitFlashTimer = 0.16f;
-        e.staggerTimer = 0.28f;
+        impact = e.position+Vec3{0,e.height*.6f,0};
+        if (e.type < BOSS_BLOOD_WITCH) {
+            e.staggerTimer = .31f;
+            e.castTimer = 0;
+        } else e.staggerTimer = .095f;
         e.velocity.x = dir.x * 5.2f;
         e.velocity.z = dir.z * 5.2f;
         hitAny = true;
         if (e.hp <= 0.0f) {
             e.hp = 0.0f;
             e.alive = false;
-            outKilled = true;
+            ++kills;
         }
     }
     return hitAny;
@@ -424,19 +524,22 @@ int EnemyRoster::checkDeflectedProjectiles(ProjectileSystem& projectiles) {
 }
 
 void EnemyRoster::draw(Renderer& renderer, float timeSec) const {
-    const GLuint tex = renderer.getTexture(TextureId::ArchStone);
-    auto drawPart = [&](const GpuMesh& mesh, const Mat4& model, const Vec4& tint) {
+    const GLuint tex = renderer.getTexture(TextureId::VertexColor);
+    auto drawPart = [&](const GpuMesh& mesh, const Mat4& model, const Vec4& tint, float glow = 0) {
         if (!mesh.isValid()) return;
         RenderBatch b;
         b.textureId = tex;
         b.mesh = &mesh;
         b.model = model;
         b.tint = tint;
+        b.emission = glow;
+        b.doubleSided = true;
         renderer.drawWorldBatch(b);
     };
 
     for (const auto& e : enemies_) {
-        if (!e.alive && e.deadTimer > 1.5f) continue;
+        if ((!e.alive && e.deadTimer > 1.5f) || !renderer.visible(e.position,3,54)) continue;
+        if (e.alive) renderer.drawShadow(e.position,.64f*e.scale);
 
         Vec4 baseTint = {0.92f, 0.90f, 0.85f, 1.0f};
         Vec4 accentTint = {0.65f, 0.62f, 0.58f, 1.0f};
@@ -465,6 +568,11 @@ void EnemyRoster::draw(Renderer& renderer, float timeSec) const {
                 accentTint = {0.65f, 0.15f, 0.28f, 1.0f};
                 hasHat = true;
                 break;
+            case ENEMY_CANTOR:
+                baseTint = {.13f,.23f,.30f,1};
+                accentTint = {.94f,.67f,.28f,1};
+                hasHat = true;
+                break;
             case BOSS_ARCH_WIZARD:
                 baseTint = {0.95f, 0.45f, 1.00f, 1.0f};
                 accentTint = {0.55f, 0.18f, 0.72f, 1.0f};
@@ -479,9 +587,10 @@ void EnemyRoster::draw(Renderer& renderer, float timeSec) const {
         const float phase = samplePoseTime(e.animTime) + static_cast<float>(e.id) * 0.73f;
         float bobY = 0.0f;
         if (e.alive && (e.type == ENEMY_WITCH || e.type == BOSS_BLOOD_WITCH || e.type == BOSS_ARCH_WIZARD)) {
-            bobY = 0.10f * std::sin(samplePoseTime(timeSec) * 3.2f + static_cast<float>(e.id));
+            bobY = 0.12f + 0.10f * std::sin(samplePoseTime(timeSec) * 3.2f + static_cast<float>(e.id));
         }
 
+        if (e.type==ENEMY_CANTOR) bobY=.21f+.12f*std::sin(timeSec*3);
         float pelvisY = 0.0f;
         float collapsePitch = 0.0f;
         float torsoPitch = 0.0f;
@@ -562,11 +671,19 @@ void EnemyRoster::draw(Renderer& renderer, float timeSec) const {
 
         const Mat4 torsoMat = rootMat * Mat4::translation({0.0f, 0.95f, 0.0f}) *
                               Mat4::rotationX(torsoPitch) * Mat4::rotationY(torsoYaw);
-        drawPart(torsoMesh_, torsoMat, baseTint);
+        drawPart(hasHat ? robe_ : torsoMesh_, torsoMat, baseTint);
+        if(e.type!=ENEMY_SKELETON) drawPart(mantle_,torsoMat,accentTint);
 
         const Mat4 headMat = torsoMat * Mat4::translation({0.0f, 0.34f, 0.0f}) *
                              Mat4::rotationY(headYaw) * Mat4::rotationX(headPitch);
-        drawPart(headMesh_, headMat, baseTint);
+        drawPart(hasHat ? mask_ : headMesh_, headMat, hasHat ? Vec4{1,1,1,1} : baseTint);
+        drawPart(eyes_,headMat,e.castTimer > 0 ? Vec4{1,.32f,.07f,1} : Vec4{.47f,1,.91f,1},1);
+        if (e.type>=BOSS_BLOOD_WITCH) {
+            drawPart(crown_,headMat,{1,1,1,1});
+            renderer.drawHalo(e.position+Vec3{0,1.81f*e.scale+bobY,0},.43f*e.scale,accentTint,timeSec);
+        }
+        if(e.castTimer>0)
+            renderer.drawHalo(e.position+Vec3{0,.10f,0},.82f*e.scale,{1,.37f,.08f,1},-timeSec*2);
         if (hasHat) {
             drawPart(hatMesh_, headMat * Mat4::translation({0.0f, 0.24f, 0.0f}), accentTint);
         }
@@ -595,6 +712,7 @@ void EnemyRoster::draw(Renderer& renderer, float timeSec) const {
             drawPart(weaponStaffMesh_, weaponMat, accentTint);
         }
 
+        if (hasHat) continue;
         const Mat4 legLMat = rootMat * Mat4::translation({-0.12f, 0.72f, 0.0f}) *
                              Mat4::rotationX(legLPitch);
         drawPart(legMesh_, legLMat, accentTint);

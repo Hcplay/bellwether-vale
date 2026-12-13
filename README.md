@@ -1,23 +1,37 @@
-# Bellwether Vale in the browser
+# Iron Bastion · Bellwether Vale — The Last Flame
 
-The browser build uses the original C++ engine, levels, enemies, progression, and shaders. Emscripten compiles the engine to WebAssembly and WebGL 2 draws the game. The browser uses the original recorded assets and score, with compressed audio for the web. New browser campaigns save locally on the site's origin.
+A first-person fantasy adventure for desktop and mobile browsers, built with C++17, WebAssembly and WebGL 2.
 
-## Host the game
+## Start a journey
 
-Connect this repository to a static host. Select the `web-release` branch and publish its root directory. The branch contains the complete game and has no server-side dependencies. Connect your domain in your hosting provider after the site is running. The browser build works in a subdirectory such as `/vale/` as well.
+Open the standalone HTML in a WebGL 2 browser or serve the contents of `dist/` from a static host. Select **Begin journey** and follow the road to the Keeper. On a phone, play in landscape. Settings let you switch between Story, Knight and Eclipse at any time.
 
-The **Build browser game** GitHub Actions workflow rebuilds the static files and updates the branch. It also publishes a `bellwether-vale-web` artifact that you can unzip into any static web root.
+Take the pilgrim flame, recover two seals, silence the Hollow Cantor and relight the northern beacon. Beyond the gate, meet Aldric, free the shrines, find a relic, lift the mire curse and claim the Spire’s Crown. The last two bosses have alternative paths to victory.
 
-## Build locally
+Each campaign also assigns one optional **vow** in each chapter. Open the field map and select **Track vow** to switch the compass to its teal marker. Fulfil it before leaving the chapter for 15 maximum health, full healing, a charged bell and 600 points. Finishing a vow returns the compass to the main quest. New journeys change the route and both personal assignments.
 
-Install and activate Emscripten 4.0.21, then run these commands from the repository root.
+| Action | Desktop | Touch |
+| --- | --- | --- |
+| Move and sprint | WASD, hold Shift | Drag on the left, push fully forward to sprint |
+| Look | Click the scene to capture the mouse, or use arrows | Drag on the right |
+| Attack and guard | Left and right mouse buttons, or J and F | Hold attack or shield |
+| Jump and dodge | Space and Q | Jump and dodge buttons |
+| Interact | E | Context button |
+| Heal and ring bell | H and R | Flask and bell |
+| Field map and pause | M and Esc | Map and pause buttons |
+
+Face a spell and guard to reflect it. Time a guard to stagger a knight. Dodge out of hostile circles. Attacks and parries charge the bell. Ring it at full charge to heal 24 health, interrupt nearby foes and dispel spells.
+
+Progress lives in this browser. Rest at the hearth or a Citadel fire to set a checkpoint. In combat or after defeat the game resumes at a refuge. Use **Settings → Return to refuge** if you get stuck. **New journey** replaces the current save after confirmation.
+
+## Build and test
+
+With Emscripten 4.0.21 and Python 3 active, run these commands at the repository root.
 
 ```sh
-bash web/build.sh
+bash web/build.sh Bellwether-Vale.html
 python3 web/verify_dist.py
 python3 -m http.server 8080 --directory dist
 ```
 
-Use a browser with WebGL 2 support. Open http://localhost:8080 and press **Play**. The packed assets in `web/payload` are a build input. To regenerate them from the original Android source tree, install FFmpeg and run `python3 web/package_assets.py assets web/payload`.
-
-On touchscreens, drag left to move and right to look. Hold the shield to guard or flick it to dodge or jump. On desktop, use WASD and click the scene to capture the mouse. Left-click attacks, and right-click or F raises the shield. E interacts, H heals, Space jumps, Q dodges, and Esc pauses. The game begins playing audio after the first click or tap.
+Visit http://localhost:8080. The optional build argument produces a standalone copy for offline play. See [browser build notes](web/README.md) for testing and deployment. See [the license](LICENSE) and [asset credits](web/CREDITS.txt) for the terms covering the game and its dependencies.

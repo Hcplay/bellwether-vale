@@ -82,7 +82,7 @@ private:
     std::array<Projectile, kMaxProjectiles> projectiles_{};
     GpuMesh orbMesh_;
     GpuMesh arrowMesh_;
-    GpuMesh sigilMesh_;
+
 };
 
 }  // namespace psx

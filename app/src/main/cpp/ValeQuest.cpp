@@ -42,7 +42,7 @@ float distanceSquared(const Vec3& a, const Vec3& b) {
 
 void ValeQuest::restore(uint32_t flags) {
     flags_ = flags & kSaveMask;
-    bellProgress_ = 0;
+    bellProgress_ = chapelComplete() ? 0 : std::min(2, int((flags_ & kBellSteps) >> 19));
     bellRingTimes_.fill(0.0f);
     shortcutLift_ = shortcutOpen() ? 1.0f : 0.0f;
     roadWardenAnnounced_ = roadCleared();
@@ -50,6 +50,7 @@ void ValeQuest::restore(uint32_t flags) {
 }
 
 void ValeQuest::show(ValeMessage message) {
+    ++messageSerial_;
     message_ = message;
     messageTime_ = 5.5f;
 }
@@ -98,6 +99,8 @@ bool ValeQuest::isAvailable(ValeSite site) const {
         case ValeSite::MillSeal: return !millFound();
         case ValeSite::OrchardSeal: return !orchardFound();
         case ValeSite::Monastery: return !monasteryBlessed();
+        case ValeSite::FireBasin: return !lit();
+        case ValeSite::Beacon: return !rekindled();
         case ValeSite::None: return false;
         default: return true;
     }
@@ -117,6 +120,15 @@ ValeSite ValeQuest::findTarget(const Vec3& position, float yaw) const {
             closestDistance = distance;
         }
     }
+    for (ValeSite site : {ValeSite::FireBasin, ValeSite::Beacon}) {
+        if (!isAvailable(site)) continue;
+        Vec3 delta = (site == ValeSite::FireBasin ? basin() : beacon()) - position;
+        const float d = delta.x * delta.x + delta.z * delta.z;
+        if (d < closestDistance && (d < 1 || Vec3::dot(facing,delta) > .45f * std::sqrt(d))) {
+            closest = site;
+            closestDistance = d;
+        }
+    }
     return closest;
 }
 
@@ -132,12 +144,14 @@ void ValeQuest::activate(ValeSite site, bool watchKnightDefeated) {
             show(ValeMessage::Rested);
             break;
         case ValeSite::Inscription:
+            flags_ |= kReadStone;
             show(ValeMessage::Inscription);
             break;
         case ValeSite::MoonBell:
         case ValeSite::AshBell:
         case ValeSite::ThornBell: {
             const int bell = static_cast<int>(site) - static_cast<int>(ValeSite::MoonBell);
+            if (bellRingTimes_[bell] > 0.9f) return;
             bellRingTimes_[bell] = 1.25f;
             constexpr ValeSite order[] = {ValeSite::MoonBell, ValeSite::AshBell, ValeSite::ThornBell};
             if (site != order[bellProgress_]) {
@@ -150,6 +164,7 @@ void ValeQuest::activate(ValeSite site, bool watchKnightDefeated) {
             } else {
                 show(bellProgress_ == 1 ? ValeMessage::BellOne : ValeMessage::BellTwo);
             }
+            flags_ = (flags_ & ~kBellSteps) | (uint32_t(bellProgress_) << 19);
             break;
         }
         case ValeSite::Ferryman:
@@ -182,6 +197,7 @@ void ValeQuest::activate(ValeSite site, bool watchKnightDefeated) {
             show(ValeMessage::Echo);
             break;
         case ValeSite::Gate:
+            if (seals() == 2 && !rekindled()) { show(ValeMessage::FireMissing); break; }
             if (seals() == 2) flags_ |= kFinale;
             show(inFinale() ? ValeMessage::Finale : ValeMessage::GateLocked);
             break;
@@ -197,13 +213,24 @@ void ValeQuest::activate(ValeSite site, bool watchKnightDefeated) {
             if (millFound() && orchardFound()) flags_ |= kMonasterySeal;
             show(monasteryBlessed() ? ValeMessage::MonasteryBlessing : ValeMessage::MonasteryLocked);
             break;
+        case ValeSite::FireBasin:
+            flags_ |= 1u << 21;
+            show(ValeMessage::FlameLit);
+            break;
+        case ValeSite::Beacon:
+            if (!lit()) show(ValeMessage::FireMissing);
+            else if (!silenced()) show(ValeMessage::NeedCantor);
+            else { flags_ |= 1u << 23; show(ValeMessage::FlameReturned); }
+            break;
         case ValeSite::None:
+        case ValeSite::Pilgrim:
             break;
     }
 }
 
 int ValeQuest::objective(const Vec3& playerPosition) const {
     if (!has(kTalkedKeeper) && seals() == 0 && !roadCleared()) return 10;
+    if (!lit()) return 21;
     if (!roadCleared() && seals() == 0 && std::fabs(playerPosition.x) < 13.0f &&
         playerPosition.z > -22.0f) return 20;
     if (!millFound() && playerPosition.x < -55.0f && playerPosition.z > -70.0f) return 14;
@@ -213,8 +240,9 @@ int ValeQuest::objective(const Vec3& playerPosition) const {
         if (!orchardFound()) return 15;
         return 16;
     }
-    if (seals() == 2) return 13;
-    if (chapelComplete()) return 12;
+    if (seals() == 2) return !silenced() ? 22 : !rekindled() ? 23 : 13;
+    if (chapelComplete() || (locketFound() && !riverComplete())) return 12;
+    if (bellProgress_ > 0) return 11;
     if (riverComplete()) return 11;
     return distanceSquared(playerPosition, positionOf(ValeSite::Inscription)) <
                    distanceSquared(playerPosition, positionOf(ValeSite::Ferryman)) ? 11 : 12;
@@ -223,13 +251,19 @@ int ValeQuest::objective(const Vec3& playerPosition) const {
 Vec3 ValeQuest::waypoint(const Vec3& playerPosition) const {
     switch (objective(playerPosition)) {
         case 10: return positionOf(ValeSite::Keeper);
-        case 11: return positionOf(ValeSite::Inscription);
+        case 11: {
+            if (!readStone() && bellProgress_ == 0) return positionOf(ValeSite::Inscription);
+            return positionOf(static_cast<ValeSite>(int(ValeSite::MoonBell) + bellProgress_));
+        }
         case 12: return positionOf(has(kTalkedFerryman) && !has(kLocket)
                                        ? ValeSite::Locket : ValeSite::Ferryman);
         case 14: return kMill;
         case 15: return kOrchard;
         case 16: return kMonastery;
         case 20: return kRoadWarden;
+        case 21: return basin();
+        case 22: return cantor();
+        case 23: return beacon();
         default: return positionOf(ValeSite::Gate);
     }
 }

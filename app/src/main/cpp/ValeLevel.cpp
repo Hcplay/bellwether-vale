@@ -129,34 +129,39 @@ void ValeLevel::build(PhysicsWorld& physics, AAssetManager* assets, bool shortcu
     physics.setTerrain(height, {kMinX + 2, -10, kMinZ + 2}, {kMaxX - 2, 10, kMaxZ - 2});
     physics.setMovableWall(shortcutCollider(), !shortcutOpen);
 
-    MeshData ground, road, trail, creek, masonry, timber, props, gate, locket, lantern, reeds, ferryBoat;
+    MeshData ground, creek, masonry, timber, props, gate, locket, lantern, reeds, ferryBoat;
     MeshData chapelBeacon, riverBeacon, ghost, realmProps, hearth, keeper, ferryman;
     MeshData northGate, emblems, ember, millWheel, lostSeal, monasteryLight;
     std::array<MeshData, 3> bells;
     std::array<MeshData, kForestColumns * kForestRows> forest;
     MeshBuilder::addCylinder(ember, 0.45f, 0.10f, 1.0f, 4);
-    constexpr float kGroundStep = 1.5f;
-    for (float z = kMinZ; z < kMaxZ; z += kGroundStep) {
-        const float nextZ = std::min(z + kGroundStep, kMaxZ);
-        for (float x = kMinX; x < kMaxX; x += kGroundStep) {
-            const float nextX = std::min(x + kGroundStep, kMaxX);
-            const Vec3 a = surface(x, z), b = surface(x, nextZ);
-            const Vec3 c = surface(nextX, nextZ), d = surface(nextX, z);
-            const float mx = (x + nextX) * 0.5f;
-            const float mz = (z + nextZ) * 0.5f;
-            const float shade = 0.88f + 0.075f * std::sin(mx * 0.44f + mz * 0.29f) +
-                                0.055f * std::cos(mx * 0.83f - mz * 0.62f);
-            const bool cobbled = laneEdge(mx, mz, true) < 0.15f;
-            const bool travelled = laneEdge(mx, mz) < 0.20f;
-            const float silt = std::fabs(mx - riverCenter(mz)) < 4.6f ? 0.82f : 1.0f;
-            const uint32_t tone = cobbled ? packRgba8(196 * shade, 187 * shade, 164 * shade)
-                                : travelled ? packRgba8(167 * shade * silt, 147 * shade * silt, 117 * shade)
-                                : packRgba8(169 * shade, 153 * shade, 122 * shade);
-            const auto uv = [](const Vec3& p) { return Vec2{p.x * 0.40f, p.z * 0.40f}; };
-            MeshData& surfaceMesh = cobbled ? road : travelled ? trail : ground;
-            MeshBuilder::addQuad(surfaceMesh, a, b, c, d, Vec3::cross(b - a, d - a).normalized(),
-                                 uv(a), uv(b), uv(c), uv(d), tone);
+    // A shared grid lets the fragment shader fade the road into the verge.
+    // The vertex channels store cobble weight, trail weight and ground shade.
+    constexpr float kGroundStep = 1.0f;
+    constexpr int columns = int((kMaxX-kMinX)/kGroundStep)+1;
+    constexpr int rows = int((kMaxZ-kMinZ)/kGroundStep)+1;
+    ground.vertices.reserve(columns*rows);
+    ground.indices.reserve((columns-1)*(rows-1)*6);
+    for (int row=0; row<rows; ++row) {
+        const float z=kMinZ+row*kGroundStep;
+        for (int col=0; col<columns; ++col) {
+            const float x=kMinX+col*kGroundStep;
+            const float stone=1-smoothstepf(-.66f,.92f,laneEdge(x,z,true));
+            const float trail=1-smoothstepf(-.68f,1.0f,laneEdge(x,z));
+            const float silt=std::fabs(x-riverCenter(z)) < 4.6f ? .83f : 1.0f;
+            const float shade=.87f+.075f*std::sin(x*.44f+z*.29f)+.055f*std::cos(x*.83f-z*.62f);
+            const uint32_t color=packRgba8(255*stone,255*trail,255*shade*silt);
+            const uint32_t i=ground.vertices.size();
+            ground.vertices.push_back({surface(x,z),{}, {x*.4f,z*.4f},color});
+            if(row==0 || col==0) continue;
+            const uint32_t a=i-columns-1, b=i-1, d=i-columns;
+            ground.indices.insert(ground.indices.end(),{a,b,i,a,i,d});
+            const Vec3 normal=Vec3::cross(ground.vertices[b].pos-ground.vertices[a].pos,
+                                         ground.vertices[d].pos-ground.vertices[a].pos);
+            for(uint32_t corner : {a,b,i,d}) ground.vertices[corner].normal+=normal;
         }
+        if(row+1==rows) continue;
+        const float nextZ=z+kGroundStep;
         const Vec3 a{riverCenter(z) - 1.7f, -0.26f, z};
         const Vec3 b{riverCenter(nextZ) - 1.7f, -0.26f, nextZ};
         const Vec3 c{b.x + 3.4f, b.y, b.z};
@@ -165,6 +170,7 @@ void ValeLevel::build(PhysicsWorld& physics, AAssetManager* assets, bool shortcu
                              {1, nextZ * 0.1f}, {1, z * 0.1f}, packRgba8(79, 129, 152));
     }
 
+    for(auto& v : ground.vertices) v.normal=v.normal.normalized();
     std::unordered_map<std::string, LoadedMeshAsset> models;
     auto place = [&](MeshData& into, const char* name, Vec3 at, Vec3 scale, float yaw,
                      uint32_t tint, float roll = 0.0f, bool useRealmAsset = false,
@@ -307,6 +313,30 @@ void ValeLevel::build(PhysicsWorld& physics, AAssetManager* assets, bool shortcu
     prop("lantern-glass", -2.92f, 8.6f, 1.75f, -0.60f, kGold);
     realmProp("dead_tree_1", 7.8f, 4.2f, 1.44f, -1.25f);
 
+    // Broken order banners, brass ornamentation and a stone surround on the arch.
+    MeshBuilder::addArchTrimRing(masonry,{0,1.85f,7.72f},2.39f,2.75f,.26f,15,1.4f,kStone);
+    for(float side : {-1.f,1.f}) {
+        const float x=3.94f*side;
+        MeshBuilder::addBoxBounds(timber,{x-.83f,4.46f,7.73f},{x+.83f,4.56f,7.96f},.7f,kGold);
+        for(int i=0;i<12;i++) {
+            auto edge=[&](int j,float y) {
+                const float u=(j-6)/6.f;
+                return Vec3{x+.64f*u,y+(y<2 ? .66f*std::fabs(u) : 0),7.925f+.05f*std::cos(j*1.57f)};
+            };
+            uint32_t dye=i==0||i==11 ? kGold : packRgba8(145-13*(i%3),27,30);
+            MeshBuilder::addQuad(realmProps,edge(i,1.10f),edge(i+1,1.10f),edge(i+1,4.47f),
+                                 edge(i,4.47f),{0,0,1},{},{},{},{},dye);
+        }
+        MeshData ornament;
+        MeshBuilder::addBoxUvRect(ornament,{},{.205f,.205f,.015f},{},{1,1},kGold);
+        emblems.append(ornament,Mat4::translation({x,3.09f,8.01f})*Mat4::rotationZ(.7854f));
+        MeshBuilder::addBoxUvRect(emblems,{x,2.78f,8.013f},{.026f,.75f,.018f},{},{1,1},kGold);
+        MeshBuilder::addBoxUvRect(emblems,{x,3.09f,8.013f},{.37f,.024f,.018f},{},{1,1},kGold);
+        for (int i=0;i<4;i++) {
+            const float y=-.1f+i*.5f;
+            MeshBuilder::addBoxBounds(masonry,{2.42f*side-.2f,y,7.68f},{2.42f*side+.2f,y+.48f,7.98f},.89f,kStone);
+        }
+    }
     // The crossroads stays clear so the first view reads as three distinct roads.
     place(keeper, "witch", {}, {1.04f, 1.04f, 1.04f}, 0, 0xFFFFFFFFu, 0, true);
     place(hearth, "bonfire", surface(-5, 2), {1.05f, 1.22f, 1.05f}, 0.08f,
@@ -517,11 +547,28 @@ void ValeLevel::build(PhysicsWorld& physics, AAssetManager* assets, bool shortcu
     }
     reeds_ = reeds.uploadToGpu();
     ferryBoat_ = ferryBoat.uploadToGpu();
-    trail_ = trail.uploadToGpu();
     lowlands_ = lowlands.uploadToGpu();
     skyline_ = skyline.uploadToGpu();
+    // Clustered sedge, grasses and amber flower tips along either side of trails.
+    for(int i=0;i<2400;++i) {
+        const auto& lane=vale::lanes[i%(sizeof(vale::lanes)/sizeof(vale::lanes[0]))];
+        float t=std::fmod(i*.618034f,1.f);
+        Vec2 d=lane.to-lane.from;
+        Vec2 at=lane.from+d*t+Vec2{-d.y,d.x}*((i%2?1.f:-1.f)*(lane.halfWidth+.3f+
+            .84f*std::fabs(std::sin(i*321.f)))/std::hypot(d.x,d.y));
+        if(laneEdge(at.x,at.y)<.12f || std::fabs(at.x-riverCenter(at.y))<1.9f) continue;
+        const Vec3 base=surface(at.x,at.y)-Vec3{0,.045f,0};
+        for(int k=0;k<5;k++) {
+            float a=i*31.73f+k*2.4f;
+            Vec3 root=base+Vec3{std::sin(a)*.11f,0,std::cos(a)*.11f};
+            Vec3 top=root+Vec3{.12f*std::sin(a),.19f+.16f*std::fabs(std::cos(a*4)),.08f*std::cos(a)};
+            Vec3 w{.032f*std::cos(a),0,.032f*std::sin(a)};
+            MeshBuilder::addQuad(realmProps,root-w,root+w,top+w*.04f,top-w*.04f,{0,1,0},{},{},{},{},
+                i%5 ? packRgba8(84,89+k*6,53) : packRgba8(151,109+k*8,53));
+            if(i%14==0 && k<2) MeshBuilder::addBoxUvRect(emblems,top,{.026f,.035f,.025f},{},{1,1},kGold);
+        }
+    }
     ground_ = ground.uploadToGpu();
-    road_ = road.uploadToGpu();
     creek_ = creek.uploadToGpu();
     masonry_ = masonry.uploadToGpu();
     timber_ = timber.uploadToGpu();
@@ -571,9 +618,7 @@ void ValeLevel::draw(Renderer& renderer, const ValeQuest& quest, float time, Vec
     horizon.textureId = renderer.getTexture(TextureId::VertexColor);
     horizon.fogFactor = 0.82f;
     renderer.drawWorldBatch(horizon);
-    draw(ground_, TextureId::TerrainMoss, {0.97f, 0.89f, 0.72f, 1});
-    draw(trail_, TextureId::TerrainAsh, {1.0f, 0.88f, 0.73f, 1});
-    draw(road_, TextureId::RoadCobble, {0.97f, 0.94f, 0.87f, 1});
+    draw(ground_, TextureId::TerrainMoss, {1, 1, 1, 3});
     draw(creek_, TextureId::ObsidianStone, {0.78f, 0.92f, 1.0f, 1.0f},
          Mat4::translation({0, 0.014f * std::sin(time * 0.8f), 0}), 0.16f, {0.0f, time * 0.10f});
     RenderBatch plants;
@@ -640,6 +685,23 @@ void ValeLevel::draw(Renderer& renderer, const ValeQuest& quest, float time, Vec
              Mat4::translation(position) * Mat4::rotationY(yaw) *
              Mat4::rotationZ(0.018f * std::sin(poseTime * 1.6f)));
     };
+    // A brazier, a burning guiding flame and its rotating oath seal.
+    auto brazier = [&](Vec3 at,bool lit,bool active) {
+        at.y=height(at.x,at.z);
+        if(!renderer.visible(at,3,66)) return;
+        draw(hearth_,TextureId::VertexColor,lit ? amber : Vec4{.49f,.68f,.84f,1},
+            Mat4::translation(at-surface(-5,2)),lit ? .7f : .12f);
+        Vec4 light=lit ? Vec4{1,.62f,.18f,1} : Vec4{.25f,.83f,1,1};
+        if(active || lit) {
+            renderer.drawHalo(at+Vec3{0,.14f,0},1.24f,light,time);
+            draw(lostSeal_,TextureId::ValePalette,light,Mat4::translation(at+Vec3{0,1.65f+.09f*std::sin(time*3),0})*
+                 Mat4::rotationY(time),.91f);
+        }
+    };
+    brazier(quest.basin(),quest.lit(),!quest.lit());
+    brazier(quest.beacon(),quest.rekindled(),quest.silenced());
+    renderer.drawShadow(surface(0,-.5f),.65f);
+    renderer.drawShadow(surface(26,-20),.55f);
     person(keeper_, kKeeper, 0.1f, 0.0f);
     person(ferryman_, kFerryman, 0.3f, 0.12f + 0.075f * std::sin(poseTime * 2.15f));
     if (quest.shortcutLift() < 1.0f) {
@@ -676,7 +738,7 @@ void ValeLevel::draw(Renderer& renderer, const ValeQuest& quest, float time, Vec
 }
 
 void ValeLevel::destroy() {
-    for (GpuMesh* mesh : {&lowlands_, &skyline_, &ground_, &road_, &trail_, &creek_, &masonry_, &timber_, &props_, &gate_,
+    for (GpuMesh* mesh : {&lowlands_, &skyline_, &ground_, &creek_, &masonry_, &timber_, &props_, &gate_,
                           &locket_, &lantern_, &chapelBeacon_, &riverBeacon_, &ghost_, &realmProps_, &hearth_,
                           &keeper_, &ferryman_, &northGate_, &emblems_, &ember_, &millWheel_, &lostSeal_, &monasteryLight_, &reeds_, &ferryBoat_}) {
         mesh->destroy();

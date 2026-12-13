@@ -35,7 +35,7 @@ using KnightPose = std::array<BonePose, BONE_COUNT>;
 
 /**
  * 14-bone hierarchical sculpted PSX Dark Knight mesh & animation evaluator.
- * Uses knight_armor.tga atlas regions (steel plate, chainmail joints, segmented tassets/greaves)
+ * Uses a generated armor atlas regions (steel plate, chainmail joints, segmented tassets/greaves)
  * and sword_steel.tga for the dark longsword.
  */
 class KnightModel {
@@ -67,6 +67,7 @@ private:
                              std::array<Mat4, BONE_COUNT>& outWorld) const;
 
     std::array<GpuMesh, BONE_COUNT> boneMeshes_{};
+    GpuMesh regalia_, crest_, eyes_;
     std::array<Vec3, BONE_COUNT> restOffsets_{};
     std::array<int, BONE_COUNT> parentBone_{};
     bool built_ = false;

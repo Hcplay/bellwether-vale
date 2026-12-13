@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "Armor.h"
 
 #include <android/log.h>
 
@@ -60,6 +61,10 @@ bool Renderer::init(AAssetManager* assetManager) {
     cacheUniformLocations();
 
     for (const auto& spec : kTextureSpecs) {
+        if (spec.id == TextureId::KnightArmor) {
+            textures_[static_cast<size_t>(spec.id)] = forgeArmor();
+            continue;
+        }
         if (!spec.assetPath) {
             const uint8_t flat[4] = {255, 255, 255, 255};
             textures_[static_cast<size_t>(spec.id)] = TextureLoader::createFromRgba(flat, 1, 1, spec.wrap);
@@ -81,6 +86,20 @@ bool Renderer::init(AAssetManager* assetManager) {
     MeshData spark;
     MeshBuilder::addCylinder(spark, 0.50f, 0.03f, 1.0f, 4);
     sparkMesh_ = spark.uploadToGpu();
+    MeshData halo, shade;
+    auto point=[](int i,float r) {
+        const float a=i*kTwoPi/64;
+        return Vec3{std::cos(a)*r,0,std::sin(a)*r};
+    };
+    for (int i=0;i<64;i++) {
+        const float inner=i%8==0 ? .74f : .953f;
+        MeshBuilder::addQuad(halo,point(i,inner),point(i+1,.953f),point(i+1,1),point(i,1),
+                             {0,1,0},{},{},{},{});
+    }
+    MeshBuilder::addQuad(shade,{-1,0,-1},{-1,0,1},{1,0,1},{1,0,-1},
+                         {0,1,0},{0,0},{0,1},{1,1},{1,0});
+    halo_=halo.uploadToGpu();
+    shadow_=shade.uploadToGpu();
 
     const PsxPreset& preset = kPsxPresets[static_cast<size_t>(presetIndex_)];
     fboWidth_ = preset.width;
@@ -107,6 +126,8 @@ void Renderer::shutdown() {
     skyDome_.destroy();
     fullscreenQuad_.destroy();
     sparkMesh_.destroy();
+    halo_.destroy();
+    shadow_.destroy();
 
     for (Texture2D& tex : textures_) {
         TextureLoader::destroyTexture(tex);
@@ -127,6 +148,8 @@ void Renderer::cacheUniformLocations() {
     worldU_.lightColor = worldShader_.getUniformLocation("uLightColor");
     worldU_.ambientColor = worldShader_.getUniformLocation("uAmbientColor");
     worldU_.diffuseTex = worldShader_.getUniformLocation("uDiffuseTex");
+    worldU_.ashTex = worldShader_.getUniformLocation("uAsh");
+    worldU_.pathTex = worldShader_.getUniformLocation("uPath");
     worldU_.affineStrength = worldShader_.getUniformLocation("uAffineStrength");
     worldU_.tintColor = worldShader_.getUniformLocation("uTintColor");
     worldU_.cameraPos = worldShader_.getUniformLocation("uCameraPos");
@@ -142,6 +165,7 @@ void Renderer::cacheUniformLocations() {
     worldU_.emission = worldShader_.getUniformLocation("uEmission");
     worldU_.textureScroll = worldShader_.getUniformLocation("uTextureScroll");
     worldU_.worldTime = worldShader_.getUniformLocation("uWorldTime");
+    worldU_.lightAt = worldShader_.getUniformLocation("uLightAt");
 
     skyU_.view = skyShader_.getUniformLocation("uView");
     skyU_.proj = skyShader_.getUniformLocation("uProj");
@@ -320,8 +344,16 @@ void Renderer::beginFrame(const RenderFrameParams& params) {
     worldShader_.setVec3(worldU_.lightColor, params.lightColor);
     worldShader_.setVec3(worldU_.ambientColor, params.ambientColor);
     worldShader_.setInt(worldU_.diffuseTex, 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, getTexture(TextureId::TerrainAsh));
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, getTexture(TextureId::RoadCobble));
+    worldShader_.setInt(worldU_.ashTex, 1);
+    worldShader_.setInt(worldU_.pathTex, 2);
+    glActiveTexture(GL_TEXTURE0);
     worldShader_.setFloat(worldU_.affineStrength, affineStrength_);
     worldShader_.setVec3(worldU_.cameraPos, params.cameraPos);
+    worldShader_.setVec3(worldU_.lightAt,params.lightAt);
     worldShader_.setVec3(worldU_.fogColor, params.fogColor);
     worldShader_.setVec3(worldU_.fogHorizonColor, params.fogHorizonColor);
     worldShader_.setFloat(worldU_.fogStart, params.fogStart);
@@ -329,6 +361,37 @@ void Renderer::beginFrame(const RenderFrameParams& params) {
     worldShader_.setFloat(worldU_.fogDensity, params.fogDensity);
     worldShader_.setFloat(worldU_.fogHeightBase, params.fogHeightBase);
     worldShader_.setFloat(worldU_.fogHeightFalloff, params.fogHeightFalloff);
+}
+
+bool Renderer::visible(Vec3 center,float radius,float farLimit) const {
+    Vec3 p=currentParams_.view.transformPoint(center);
+    if(p.z>radius || p.lengthSq() > farLimit*farLimit) return false;
+    return std::fabs(p.x)*currentParams_.proj.m[0] < -p.z + 2*radius;
+}
+
+void Renderer::drawShadow(Vec3 position, float radius) {
+    RenderBatch b;
+    b.mesh=&shadow_;
+    b.textureId=getTexture(TextureId::VertexColor);
+    b.model=Mat4::translation(position+Vec3{0,.048f,0})*Mat4::scale({radius,1,radius*.82f});
+    b.tint={0,0,0,-1};
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    drawWorldBatch(b);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
+void Renderer::drawHalo(Vec3 center, float radius, Vec4 tint, float turn) {
+    RenderBatch b;
+    b.mesh=&halo_;
+    b.doubleSided=true;
+    b.textureId=getTexture(TextureId::VertexColor);
+    b.model=Mat4::translation(center)*Mat4::rotationY(turn)*Mat4::scale({radius,1,radius});
+    b.tint=tint;
+    b.emission=1;
+    drawWorldBatch(b);
 }
 
 void Renderer::drawSparks(Vec3 origin, float age, bool gold) {
@@ -369,7 +432,11 @@ void Renderer::drawWorldBatch(const RenderBatch& batch) {
     glBindTexture(GL_TEXTURE_2D, batch.textureId);
 
     worldShader_.setMat4(worldU_.model, batch.model);
-    worldShader_.setVec4(worldU_.tintColor, batch.tint);
+    Vec4 tint = batch.tint;
+    if (batch.textureId == getTexture(TextureId::TerrainMoss) || batch.textureId == getTexture(TextureId::TerrainAsh) ||
+        batch.textureId == getTexture(TextureId::CastleWall) || batch.textureId == getTexture(TextureId::RoadCobble) ||
+        batch.textureId == getTexture(TextureId::DarkWood)) tint.w = std::max(tint.w, 2.0f);
+    worldShader_.setVec4(worldU_.tintColor, tint);
     worldShader_.setFloat(worldU_.metallic, batch.metallic);
     worldShader_.setFloat(worldU_.specPower, batch.specPower);
     worldShader_.setFloat(worldU_.fogFactorScale, batch.fogFactor);
@@ -426,8 +493,8 @@ GLuint Renderer::getTexture(TextureId id) const {
 }
 
 float Renderer::getRenderAspect() const {
-    if (fboHeight_ <= 0) return 16.0f / 9.0f;
-    return static_cast<float>(fboWidth_) / static_cast<float>(fboHeight_);
+    // The presentation rectangle and projection use the same aspect on wide phones.
+    return clampf(static_cast<float>(screenWidth_) / screenHeight_, 1.32f, 2.5f);
 }
 
 }  // namespace psx

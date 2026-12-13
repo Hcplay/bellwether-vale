@@ -44,6 +44,7 @@ void PlayerController::reset() {
     hp_ = cfg_.maxHp;
     stamina_ = 100.0f;
 
+    jumpBuffer_ = 0;
     bobPhase_ = 0.0f;
     bobWeight_ = 0.0f;
     footstepTimer_ = 0.0f;
@@ -57,6 +58,7 @@ void PlayerController::reset() {
     comboResetTimer_ = 0.0f;
     swordRecovery_ = 0.0f;
     bufferedNextAttack_ = false;
+    attackBuffer_ = 0;
     hitIdsThisSwing_.clear();
 
     guardRecovery_ = 0.0f;
@@ -204,6 +206,7 @@ void PlayerController::startSlash(ComboStep step) {
     slashTimer_ = 0.0f;
     comboResetTimer_ = cfg_.comboWindowSec;
     bufferedNextAttack_ = false;
+    attackBuffer_ = 0;
     hitIdsThisSwing_.clear();
 }
 
@@ -292,7 +295,9 @@ PlayerStepResult PlayerController::update(float dt,
     knockbackVel_.x *= kbDecay;
     knockbackVel_.z *= kbDecay;
 
-    if (input.jumpPressed && grounded_) {
+    jumpBuffer_ = input.jumpPressed ? 0.12f : std::max(0.0f, jumpBuffer_ - dt);
+    if (jumpBuffer_ > 0 && grounded_) {
+        jumpBuffer_ = 0;
         vel_.y = cfg_.jumpImpulse;
         grounded_ = false;
     }
@@ -338,6 +343,7 @@ PlayerStepResult PlayerController::update(float dt,
         stamina_ = 100.0f;
     }
 
+    attackBuffer_ = input.attackPressed ? 0.16f : std::max(0.0f, attackBuffer_ - dt);
     const bool freshGuard = input.parryHeld && !guardWasHeld_;
     guardWasHeld_ = input.parryHeld;
     if (input.parryHeld && comboStep_ == COMBO_IDLE && guardReady() && dodgeTimer_ <= 0.0f) {
@@ -357,7 +363,7 @@ PlayerStepResult PlayerController::update(float dt,
                 lastFinishedStep_ = COMBO_IDLE;
             }
         }
-        if (input.attackPressed && swordReady() && guardReady() && dodgeTimer_ <= 0.0f) {
+        if (attackBuffer_ > 0 && swordReady() && guardReady() && dodgeTimer_ <= 0.0f) {
             parryHeld_ = false;
             parryBlend_ = 0.0f;
             ComboStep nextStep = COMBO_SLASH_1;
@@ -373,9 +379,10 @@ PlayerStepResult PlayerController::update(float dt,
         const float dur = getCurrentSlashDuration();
         const float norm = clampf(slashTimer_ / std::fmax(dur, 1e-4f), 0.0f, 1.0f);
 
-        if (input.attackPressed && norm >= 0.56f && comboStep_ != COMBO_SLASH_3 &&
+        if (attackBuffer_ > 0 && norm >= 0.48f && comboStep_ != COMBO_SLASH_3 &&
             !hitIdsThisSwing_.empty() && !input.parryHeld && dodgeTimer_ <= 0.0f) {
             bufferedNextAttack_ = true;
+            attackBuffer_ = 0;
         }
 
         if (norm >= cfg_.activeStartNorm && norm <= cfg_.activeEndNorm) {
@@ -434,7 +441,7 @@ void PlayerController::markKnightHitThisSwing(int knightId) {
 
 void PlayerController::applyDamage(float amount, const Vec3& pushDir, float pushSpeed) {
     if (dodgeTimer_ > 0.0f) return;
-    hp_ = std::fmax(0.0f, hp_ - amount);
+    hp_ = std::fmax(0.0f, hp_ - amount * damageScale_);
     Vec3 d = pushDir;
     d.y = 0.0f;
     d = d.normalized();
@@ -451,6 +458,8 @@ void PlayerController::returnToFooting(const Vec3& position) {
     comboStep_ = COMBO_IDLE;
     lastFinishedStep_ = COMBO_IDLE;
     comboResetTimer_ = 0.0f;
+    attackBuffer_ = jumpBuffer_ = dodgeCooldown_ = 0;
+    guardWasHeld_ = false;
     bufferedNextAttack_ = false;
     swordRecovery_ = 0.0f;
     parryHeld_ = false;
@@ -495,7 +504,7 @@ void PlayerController::absorbGuardImpact(float chip, const Vec3& pushDir,
 }
 
 void PlayerController::addCameraTrauma(float trauma) {
-    cameraTrauma_ = clampf(cameraTrauma_ + trauma, 0.0f, 1.0f);
+    cameraTrauma_ = clampf(cameraTrauma_ + trauma * motion_, 0.0f, 1.0f);
 }
 
 Vec3 PlayerController::getForwardXZ() const {
@@ -503,8 +512,8 @@ Vec3 PlayerController::getForwardXZ() const {
 }
 
 Vec3 PlayerController::getEyePosition() const {
-    const float bobY = std::sin(bobPhase_ * 2.0f) * cfg_.headBobAmpY * bobWeight_;
-    const float bobX = std::cos(bobPhase_) * cfg_.headBobAmpX * bobWeight_;
+    const float bobY = std::sin(bobPhase_ * 2.0f) * motion_ * cfg_.headBobAmpY * bobWeight_;
+    const float bobX = std::cos(bobPhase_) * motion_ * cfg_.headBobAmpX * bobWeight_;
     const Vec3 right{std::cos(yawRad_), 0.0f, -std::sin(yawRad_)};
 
     return {
@@ -543,8 +552,8 @@ void PlayerController::drawFirstPerson(Renderer& renderer) const {
     const float swayY = std::fabs(std::sin(bobPhase_)) * -0.018f * bobWeight_;
     const float idleBreath = std::sin(traumaSeedTime_ * 2.1f) * 0.005f;
 
-    Vec3 wp{0.310f + swayX, -0.295f + swayY + idleBreath, -0.51f};
-    Vec3 rot{+0.18f, -0.14f, +0.07f};  // (rotY, rotX, rotZ)
+    Vec3 wp{0.345f + swayX*motion_, -0.337f + (swayY + idleBreath)*motion_, -0.55f};
+    Vec3 rot{+0.18f, -0.33f, +0.13f};  // (rotY, rotX, rotZ)
 
     if (comboStep_ != COMBO_IDLE) {
         const float dur = getCurrentSlashDuration();
@@ -615,7 +624,8 @@ void PlayerController::drawFirstPerson(Renderer& renderer) const {
     batch.mesh = &swordMesh_;
     batch.textureId = renderer.getTexture(TextureId::SwordSteel);
     batch.model = computeCameraWorldMatrix() * localMat;
-    batch.metallic = 0.88f;
+    batch.tint = {.85f,.86f,.94f,1};
+    batch.metallic = 0.66f;
     batch.specPower = 30.0f;
     batch.fogFactor = 0.0f;
     renderer.drawFirstPersonBatch(batch);

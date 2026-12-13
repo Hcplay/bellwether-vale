@@ -13,7 +13,7 @@ export class Sound {
     if (Audio) {
       try {
         if (!this.context) {
-          const audio = this.context = new Audio();
+          const audio = (this.context = new Audio());
           audio.addEventListener("statechange", () => this.onStateChange?.());
         }
         const audio = this.context;
@@ -37,8 +37,10 @@ export class Sound {
 
   needsGesture() {
     if (!this.music && !this.effects) return false;
-    return Boolean((this.context && this.context.state !== "running") ||
-      [...this.fallbackScores.values()].some(entry => entry.active && entry.blocked));
+    return Boolean(
+      (this.context && this.context.state !== "running") ||
+        [...this.fallbackScores.values()].some((entry) => entry.active && entry.blocked),
+    );
   }
 
   async decode(name, raw) {
@@ -52,25 +54,31 @@ export class Sound {
       }
     }
     if (name.startsWith("score_")) {
-      const player = new Audio(URL.createObjectURL(new Blob([raw], {type: "audio/mpeg"})));
+      const player = new Audio(URL.createObjectURL(new Blob([raw], { type: "audio/mpeg" })));
       player.loop = true;
       player.preload = "auto";
-      this.fallbackScores.set(name, { player, active:false, blocked:false, pending:false });
+      this.fallbackScores.set(name, { player, active: false, blocked: false, pending: false });
     }
   }
 
   playFallback(entry) {
     if (entry.pending || !entry.player.paused) return;
     entry.pending = true;
-    entry.player.play().then(() => {
-      entry.blocked = false;
-      if (!entry.active) entry.player.pause();
-    }, error => {
-      entry.blocked = error.name === "NotAllowedError";
-    }).finally(() => {
-      entry.pending = false;
-      this.onStateChange?.();
-    });
+    entry.player
+      .play()
+      .then(
+        () => {
+          entry.blocked = false;
+          if (!entry.active) entry.player.pause();
+        },
+        (error) => {
+          entry.blocked = error.name === "NotAllowedError";
+        },
+      )
+      .finally(() => {
+        entry.pending = false;
+        this.onStateChange?.();
+      });
   }
 
   updateScore(name, gain) {
@@ -109,25 +117,25 @@ export class Sound {
       this.loops.set(name, loop);
     }
     if (!loop) return;
-    if (Math.abs(loop.gain - gain) > .005) {
-      loop.volume.gain.setTargetAtTime(gain, audio.currentTime, .16);
+    if (Math.abs(loop.gain - gain) > 0.005) {
+      loop.volume.gain.setTargetAtTime(gain, audio.currentTime, 0.16);
       loop.gain = gain;
     }
-    if (loop.stereo && Math.abs(loop.pan - pan) > .02) {
-      loop.stereo.pan.setTargetAtTime(pan, audio.currentTime, .10);
+    if (loop.stereo && Math.abs(loop.pan - pan) > 0.02) {
+      loop.stereo.pan.setTargetAtTime(pan, audio.currentTime, 0.1);
       loop.pan = pan;
     }
   }
 
   ambience(hud, active) {
     const vale = hud[12] >= 7 && hud[12] <= 14;
-    const score = active && this.music ? .91 - hud[29] * .16 : 0;
+    const score = active && this.music ? 0.91 - hud[29] * 0.16 : 0;
     const fx = active && this.effects ? 1 : 0;
     this.updateScore("score_vale", vale ? score : 0);
     this.updateScore("score_citadel", vale ? 0 : score);
-    this.loop("vale_wind", fx * .19);
-    this.loop("vale_fire", fx * hud[30] * .72, hud[31]);
-    this.loop("vale_drips", fx * hud[32] * .78, hud[33]);
+    this.loop("vale_wind", fx * 0.19);
+    this.loop("vale_fire", fx * hud[30] * 0.72, hud[31]);
+    this.loop("vale_drips", fx * hud[32] * 0.78, hud[33]);
   }
 
   note(hz, length, gain, type = "triangle", end = hz / 2) {
@@ -138,9 +146,9 @@ export class Sound {
     source.type = type;
     source.frequency.setValueAtTime(hz, time);
     source.frequency.exponentialRampToValueAtTime(end, time + length);
-    level.gain.setValueAtTime(.0001, time);
-    level.gain.exponentialRampToValueAtTime(gain, time + .012);
-    level.gain.exponentialRampToValueAtTime(.0001, time + length);
+    level.gain.setValueAtTime(0.0001, time);
+    level.gain.exponentialRampToValueAtTime(gain, time + 0.012);
+    level.gain.exponentialRampToValueAtTime(0.0001, time + length);
     source.connect(level).connect(audio.destination);
     source.start(time);
     source.stop(time + length);
@@ -161,19 +169,49 @@ export class Sound {
 
   events(flags) {
     if (this.context?.state !== "running" || !this.effects) return;
-    const maps = {2:"vale_clank", 12:"vale_bell_1", 13:"vale_bell_2", 14:"vale_bell_3",
-      15:"vale_clank", 16:"vale_clank", 17:"vale_gate"};
-    const steps = {5:["earth",6], 6:["stone",6], 18:["stone",6], 19:["water",2], 21:["wood",3]};
-    const notes = {0:[185,.13,.11], 1:[92,.16,.16], 3:[80,.22,.20], 4:[138,.30,.16],
-      7:[80,.10,.11], 8:[330,.28,.10,"sine",630], 9:[420,.45,.11,"sine",660],
-      10:[280,.32,.13,"sawtooth",490], 11:[140,.10,.06], 20:[520,.36,.11,"sine",790]};
+    if (flags & (1 << 22)) {
+      this.play("vale_bell_3", 0.53, 0.79);
+      this.note(196, 1.1, 0.09, "sine", 195);
+      this.note(294, 0.82, 0.065, "sine", 294);
+    }
+    if (flags & (1 << 23)) this.note(525, 0.37, 0.047, "sine", 785);
+    if (flags & (1 << 24)) {
+      this.play("vale_bell_1", 0.43, 0.54);
+      this.note(135, 0.92, 0.105, "triangle", 39);
+    }
+    if (flags & (1 << 25)) this.play("vale_bell_2", 0.3, 1.12);
+    const maps = {
+      2: "vale_clank",
+      12: "vale_bell_1",
+      13: "vale_bell_2",
+      14: "vale_bell_3",
+      15: "vale_clank",
+      16: "vale_clank",
+      17: "vale_gate",
+    };
+    const steps = { 5: ["earth", 6], 6: ["stone", 6], 18: ["stone", 6], 19: ["water", 2], 21: ["wood", 3] };
+    const notes = {
+      0: [185, 0.13, 0.11],
+      1: [92, 0.16, 0.16],
+      3: [80, 0.22, 0.2],
+      4: [138, 0.3, 0.16],
+      7: [80, 0.1, 0.11],
+      8: [330, 0.28, 0.1, "sine", 630],
+      9: [420, 0.45, 0.11, "sine", 660],
+      10: [280, 0.32, 0.13, "sawtooth", 490],
+      11: [140, 0.1, 0.06],
+      20: [520, 0.36, 0.11, "sine", 790],
+    };
     for (let bit = 0; bit <= 21; bit++) {
       if (!(flags & (1 << bit))) continue;
-      if (maps[bit]) this.play(maps[bit], .72, bit === 15 ? 1.09 : 1);
+      if (maps[bit]) this.play(maps[bit], 0.72, bit === 15 ? 1.09 : 1);
       else if (steps[bit]) {
         const [surface, count] = steps[bit];
-        this.play(`boots/${surface}_${1 + (this.boot++ % count)}`, bit === 6 ? .22 : .43,
-          bit === 6 ? .88 : .98 + Math.random() * .06);
+        this.play(
+          `boots/${surface}_${1 + (this.boot++ % count)}`,
+          bit === 6 ? 0.22 : 0.43,
+          bit === 6 ? 0.88 : 0.98 + Math.random() * 0.06,
+        );
       } else if (notes[bit]) this.note(...notes[bit]);
     }
   }

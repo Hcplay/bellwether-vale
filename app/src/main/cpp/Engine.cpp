@@ -148,6 +148,7 @@ void Engine::init(AAssetManager* assetManager, const std::string& configJson, ui
     cfg_.knight.gravity = cfg_.gravity;
     cfg_.knight.stairStepSnapHeight = cfg_.player.stairStepSnapHeight;
 
+    vows_ = 0;
     vale_.restore(campaignSave);
     resetCurrentChapter();
     rebuildLevel_ = true;
@@ -292,6 +293,7 @@ void Engine::setInput(const PlayerInputState& input) {
     if (input.flaskPressed) {
         latchedFlask_ = true;
     }
+    if (input.pulsePressed) latchedPulse_ = true;
     if (input.interactPressed) latchedInteract_ = true;
 }
 
@@ -332,18 +334,132 @@ void Engine::restoreFinaleCaches() {
 }
 
 void Engine::resetGame() {
-    if (enterFinale_) {
-        vale_.restore(vale_.saveFlags() & ~ValeQuest::kFinale);
+    if (gameState_ == GAME_VICTORY) {
+        vows_ = 0;
+        vale_.restore(0);
+        killsCount_ = 0;
+        score_ = 0;
+        resonance_ = 40;
         resetCurrentChapter();
+        rebuildLevel_ = true;
         return;
     }
-    if (gameState_ == GAME_VICTORY) {
-        vale_.restore(0);
-        rebuildLevel_ = true;
-    } else {
-        vale_.restore(vale_.saveFlags());
-    }
+#ifdef __EMSCRIPTEN__
+    // Death and voluntary retreat never erase quest, upgrade or encounter state.
+    float snapshot[kResumeSize]{};
+    captureResume(snapshot);
+    vale_.restore(static_cast<uint32_t>(snapshot[9]));
     resetCurrentChapter();
+    snapshot[5]=1000;
+    snapshot[6]=10;
+    restoreResume(snapshot,false);
+#else
+    vale_.restore(vale_.saveFlags());
+    resetCurrentChapter();
+#endif
+}
+
+Vec3 Engine::refuge() const {
+    if (showingVale() && vale_.atCheckpoint()) {
+        Vec3 p = ValeQuest::kHearth + Vec3{2,0,0};
+        p.y = ValeLevel::height(p.x,p.z);
+        return p;
+    }
+    if (!showingVale() && checkpoint_ > 0) {
+        Vec3 p = checkpoint_ == 1 ? Vec3{3,0,-55} : Vec3{-4,0,-137};
+        p.y = Terrain::sampleHeight(p.x,p.z);
+        bool hit=false;
+        p=physics_.moveAlongWalls(p,{},.42f,1.85f,.38f,hit);
+        if (physics_.hasAuthoredFooting(p) && physics_.isPlayablePosition(p)) return p;
+    }
+    return player_.getConfig().spawnPos;
+}
+
+uint32_t Engine::objectFlags() const {
+    uint32_t flags=0;
+    const auto& objects=castleLevel_.getInteractables();
+    if (!showingVale()) {
+        for (size_t i=0;i<objects.size() && i<16;i++)
+            if (objects[i].activated) flags |= 1u << i;
+    }
+    return flags;
+}
+
+void Engine::charge(float amount) {
+    if (resonance_ >= 100) return;
+    resonance_=std::min(100.f,resonance_+amount);
+    if (resonance_ == 100) pendingAudioFlags_ |= AUDIO_BELL_READY;
+}
+
+void Engine::ringBell() {
+    if (resonance_ < 100) return;
+    resonance_=0;
+    pulseAge_=0;
+    pulseOrigin_=player_.getPosition();
+    player_.heal(24);
+    pendingAudioFlags_ |= AUDIO_RESONANCE;
+    for (auto& p:projectiles_.getProjectiles())
+        if (p.active && p.hostile && (p.position-pulseOrigin_).lengthSq() <= 81) p.active=false;
+    enemyRoster_.interrupt(pulseOrigin_,9,physics_);
+    const auto& list=knights_.getKnights();
+    for (size_t i=0;i<list.size();i++) {
+        Vec3 dir=list[i].pos-pulseOrigin_;
+        if (list[i].isAlive() && dir.lengthSq()<=81 &&
+            physics_.hasLineOfSightXZ(pulseOrigin_,list[i].pos,pulseOrigin_.y+.9f))
+            knights_.triggerParryStagger(i,dir);
+    }
+}
+
+// Each journey draws a different vow per chapter. Completing its first
+// objective reveals a stranded traveller or a spirit awaiting release.
+Engine::Vow Engine::currentVow() const {
+    const bool late = !showingVale();
+    const int id = late ? 4 + (vale_.route() >> 5) : (vale_.route() >> 3) & 3;
+    const unsigned bit = 1u << (late ? 12 : 11);
+    const uint32_t mission = missions_.saveProgress();
+    struct Path { bool ready; Vec3 first, last; };
+    const Path paths[] = {
+        {vale_.healthReward(), {-45,0,-32}, {-41,0,-45}},
+        {vale_.echoFound(), {43,0,-61}, {26,0,-49}},
+        {vale_.shortcutOpen(), {-16,0,-40.2f}, {-13,0,-49}},
+        {vale_.millFound(), ValeQuest::kMill, {-61,0,-15}},
+        {(mission & 64) != 0, {-28,0,-92}, {-11,0,-87}},
+        {(mission & 512) != 0, {0,0,-162}, {9,0,-168}},
+        {(mission & 32) != 0, {5.5f,0,-206}, {-6,0,-214}},
+        {(objectFlags() & 7) == 7, missions_.getStatus().waypoint, {-9,0,-113}}
+    };
+    const auto& path = paths[id];
+    Vec3 at = path.ready ? path.last : path.first;
+    // This assignment is also available before meeting Aldric.
+    if (id == 7 && !path.ready) {
+        for (const auto& object : castleLevel_.getInteractables()) {
+            if (object.type == WorldInteractable::CURSED_SHRINE && !object.activated) {
+                at = object.position;
+                break;
+            }
+        }
+    }
+    at.y = late ? Terrain::sampleHeight(at.x,at.z) : ValeLevel::height(at.x,at.z);
+    return {id, (vows_ & bit) ? 2 : int(path.ready), at, bit};
+}
+
+bool Engine::canFinishVow(Vec3 player) const {
+    const Vow vow = currentVow();
+    if (vow.step != 1 || enterFinale_) return false;
+    const Vec3 diff = vow.target-player;
+    const float distance = std::hypot(diff.x,diff.z);
+    return distance < 3.6f && std::fabs(diff.y) < 2.4f &&
+           (distance < .85f || Vec3::dot(diff,player_.getForwardXZ()) > .4f*distance);
+}
+
+void Engine::finishVow() {
+    vows_ |= currentVow().bit;
+    player_.increaseMaxHp(15);
+    player_.heal(player_.getMaxHp());
+    charge(100);
+    score_ += 600;
+    vale_.show(showingVale() ? ValeMessage::PilgrimSaved : ValeMessage::SpiritReleased);
+    pendingAudioFlags_ |= AUDIO_DISCOVERY;
 }
 
 void Engine::resetCurrentChapter() {
@@ -360,7 +476,7 @@ void Engine::resetCurrentChapter() {
         knightConfig.spawns = {{101, ValeQuest::kWatchKnight, 0}, {102, {22, 0, -34}, kPi},
                                {103, {-19, 0, -51}, kPi}, {105, {-69, 0, -23}, 0},
                                {106, {78, 0, -58}, kPi}, {107, {-58, 0, -101}, 0}};
-        if (!vale_.roadCleared()) knightConfig.spawns.push_back({ValeQuest::kRoadWardenId, ValeQuest::kRoadWarden, 0});
+        if (!vale_.roadCleared()) knightConfig.spawns.push_back({ValeQuest::kRoadWardenId, ValeQuest::kRoadWarden, kPi});
         for (KnightSpawnSpec& spawn : knightConfig.spawns) {
             spawn.pos.y = ValeLevel::height(spawn.pos.x, spawn.pos.z);
         }
@@ -368,6 +484,7 @@ void Engine::resetCurrentChapter() {
     }
     player_.configure(playerConfig);
     lastSafeFooting_ = playerConfig.spawnPos;
+    for (unsigned bit : {1u << 11, 1u << 12}) if (vows_ & bit) player_.increaseMaxHp(15);
     if (vale_.healthReward()) player_.increaseMaxHp(20.0f);
     if (vale_.monasteryBlessed()) player_.increaseMaxHp(15.0f);
     for (int id = 1; id <= 3; ++id) {
@@ -375,6 +492,7 @@ void Engine::resetCurrentChapter() {
     }
     knights_.configure(knightConfig);
     enemyRoster_.resetAll(vale_.inFinale());
+    if (!vale_.inFinale()) enemyRoster_.spawnValeEnemies(vale_.cantor(),vale_.silenced());
     projectiles_.clear();
     castleLevel_.resetInteractables();
     restoreFinaleCaches();
@@ -385,7 +503,7 @@ void Engine::resetCurrentChapter() {
     latchedJump_ = false;
     latchedDodge_ = false;
     latchedFlask_ = false;
-    latchedInteract_ = false;
+    latchedInteract_ = latchedPulse_ = false;
     enterFinale_ = false;
     gateOpening_ = 0.0f;
     maxFlaskCharges_ = vale_.hasUpgrade() ? 4 : 3;
@@ -400,8 +518,8 @@ void Engine::resetCurrentChapter() {
     damageFlashTimer_ = 0.0f;
     impactAge_ = 1.0f;
     gameState_ = GAME_PLAYING;
-    killsCount_ = 0;
-    score_ = 0.0f;
+    checkpoint_ = 0;
+    pulseAge_ = 1;
     pendingAudioFlags_ = AUDIO_NONE;
 }
 
@@ -467,6 +585,7 @@ void Engine::resolvePlayerAttack(const PlayerStepResult& playerStep) {
             player_.addCameraTrauma(cfg_.cameraTraumaOnHit);
             hitstopTimer_ = std::fmax(hitstopTimer_, cfg_.hitstopSec);
 
+            charge(riposte ? 30 : 15);
             impactOrigin_ = k.pos + Vec3{0, 1.21f, 0} - dir * 0.30f;
             impactAge_ = 0.0f;
             impactParry_ = riposte;
@@ -488,14 +607,17 @@ void Engine::resolvePlayerAttack(const PlayerStepResult& playerStep) {
     }
 
     // Also hit outer-realm enemies & bosses with the same crisp sword arc (once per swing)
-    bool enemyKilled = false;
+    int enemyKills = 0;
     if (enemyRoster_.applyPlayerSwordHit(
-            pPos, fwd, pCfg.attackRange + 0.35f, minDot, playerStep.attackDamage, player_, physics_, enemyKilled)) {
+            pPos, fwd, pCfg.attackRange + 0.35f, minDot, playerStep.attackDamage, player_, physics_, enemyKills, impactOrigin_)) {
+        charge(15);
+        impactAge_=0;
+        impactParry_=false;
         player_.addCameraTrauma(cfg_.cameraTraumaOnHit);
         hitstopTimer_ = std::fmax(hitstopTimer_, cfg_.hitstopSec);
-        if (enemyKilled) {
-            ++killsCount_;
-            score_ += 220.0f;
+        if (enemyKills) {
+            killsCount_ += enemyKills;
+            score_ += 220.0f*enemyKills;
             pendingAudioFlags_ |= AUDIO_KNIGHT_DEATH;
         } else {
             score_ += 35.0f;
@@ -508,10 +630,10 @@ void Engine::resolveKnightStrikes(const KnightStepResult& knightStep) {
     for (const KnightStrikeEvent& strike : knightStep.strikes) {
         if (gameState_ != GAME_PLAYING) break;
 
-        if (player_.isInvulnerable()) continue;
+        if (player_.isInvulnerable() || !knights_.getKnights()[strike.knightIndex].isAlive()) continue;
         const bool canGuard = player_.isParrying() && player_.facesImpact(strike.attackDir);
         if (canGuard && player_.isPerfectParryWindow()) {
-            // Perfect timed parry!
+            charge(38);
             knights_.triggerParryStagger(strike.knightIndex, -strike.attackDir);
             player_.absorbGuardImpact(0.0f, strike.attackDir, 1.0f, 0.08f);
             player_.addCameraTrauma(cfg_.cameraTraumaOnParry);
@@ -554,6 +676,7 @@ bool Engine::restoreFootingIfOutside() {
 void Engine::stepFixed(float dt) {
     worldTimeSec_ += dt;
     impactAge_ += dt;
+    pulseAge_ = std::min(1.f,pulseAge_+dt);
     if (enterFinale_) {
         gateOpening_ = std::min(ValeQuest::kGateOpeningSeconds, gateOpening_ + dt);
         return;
@@ -574,7 +697,7 @@ void Engine::stepFixed(float dt) {
         latchedJump_ = false;
         latchedDodge_ = false;
         latchedFlask_ = false;
-        latchedInteract_ = false;
+        latchedInteract_ = latchedPulse_ = false;
         return;
     }
 
@@ -589,6 +712,7 @@ void Engine::stepFixed(float dt) {
     stepInput.dodgePressed = latchedDodge_;
     stepInput.flaskPressed = latchedFlask_;
     stepInput.interactPressed = latchedInteract_;
+    if (latchedPulse_) ringBell();
 
     // Drain once-per-step look deltas & latched taps
     pendingInput_.lookDeltaX = 0.0f;
@@ -597,7 +721,7 @@ void Engine::stepFixed(float dt) {
     latchedJump_ = false;
     latchedDodge_ = false;
     latchedFlask_ = false;
-    latchedInteract_ = false;
+    latchedInteract_ = latchedPulse_ = false;
 
     if (stepInput.flaskPressed && flaskCharges_ > 0 && player_.getHp() < player_.getMaxHp()) {
         --flaskCharges_;
@@ -643,22 +767,13 @@ void Engine::stepFixed(float dt) {
     resolvePlayerAttack(pRes);
     resolveKnightStrikes(kRes);
 
-    if (!vale_.inFinale()) {
-        if (player_.getHp() <= 0.0f) {
-            gameState_ = GAME_DEFEATED;
-        } else {
-            updateVale(pPos, stepInput.interactPressed, dt);
-        }
-        return;
-    }
-
-    vale_.tick(dt);
     // Outer realm enemies, magic projectiles, shrines, bonfires & missions
     const EnemyRosterStepResult eRes = enemyRoster_.update(
         dt, pPos, player_.getConfig().capsuleRadius, player_.isInvulnerable(), physics_, projectiles_,
         !player_.swordReady());
     enemyRoster_.resolvePlayerCollision(pPos, body.capsuleRadius, body.capsuleHeight, physics_);
     player_.setPosition(pPos);
+    if (restoreFootingIfOutside()) return;
     pendingAudioFlags_ |= eRes.audioFlags;
     if (eRes.playerDamage > 0.0f) {
         const Vec3 push = (pPos - eRes.hitSourcePos).normalized();
@@ -669,8 +784,11 @@ void Engine::stepFixed(float dt) {
             player_.applyDamage(eRes.playerDamage, push, 4.0f);
             player_.addCameraTrauma(cfg_.cameraTraumaOnHurt);
             damageFlashTimer_ = 0.34f;
+            pendingAudioFlags_ |= AUDIO_PLAYER_HURT;
         }
     }
+    if (vale_.inFinale() && eRes.bloodWitchDefeated && !bloodWitchDefeated_)
+        vale_.show(ValeMessage::WitchFalls);
     bloodWitchDefeated_ = eRes.bloodWitchDefeated;
     archWizardDefeated_ = eRes.archWizardDefeated;
     activeBossHpNorm_ = eRes.activeBossHpNorm;
@@ -690,7 +808,10 @@ void Engine::stepFixed(float dt) {
         parryFlashTimer_ = projRes.deflectedAny ? 0.16f : 0.07f;
         pendingAudioFlags_ |= projRes.deflectedAny && guard == ProjectileGuard::Timed
                             ? AUDIO_PERFECT_PARRY : AUDIO_PARRY_CLANG;
-        if (projRes.deflectedAny) score_ += 120.0f;
+        if (projRes.deflectedAny) {
+            score_ += 120.0f;
+            charge(guard == ProjectileGuard::Timed ? 38 : 18);
+        }
     }
     if (projRes.playerDamage > 0.0f) {
         const Vec3 push = (pPos - projRes.hitSourcePos).normalized();
@@ -706,7 +827,28 @@ void Engine::stepFixed(float dt) {
         pendingAudioFlags_ |= AUDIO_KNIGHT_DEATH;
     }
 
-    if (stepInput.interactPressed && player_.getHp() > 0) interactFinale(pPos);
+    if (player_.getHp() <= 0) { gameState_ = GAME_DEFEATED; return; }
+    if (stepInput.interactPressed && canFinishVow(pPos)) {
+        finishVow();
+        stepInput.interactPressed = false;
+    }
+    if (!vale_.inFinale()) {
+        if (!vale_.silenced()) {
+            for (const auto& e : enemyRoster_.getEnemies()) {
+                if (e.type == ENEMY_CANTOR && !e.alive) {
+                    vale_.defeatCantor();
+                    charge(100);
+                    pendingAudioFlags_ |= AUDIO_DISCOVERY;
+                }
+            }
+        }
+        updateVale(pPos,stepInput.interactPressed,dt);
+        return;
+    }
+
+    vale_.tick(dt);
+    if (stepInput.interactPressed) interactFinale(pPos);
+    const uint32_t beforeMission=missions_.saveProgress();
 
     missions_.update(pPos,
                      player_.getYawRad(),
@@ -721,6 +863,10 @@ void Engine::stepFixed(float dt) {
     );
 
     if (missions_.getStatus().justDiscoveredEvent) {
+        uint32_t gained = missions_.saveProgress() & ~beforeMission;
+        for(int i=0;i<3;i++) if(gained & (1u << (6+i)))
+            vale_.show(static_cast<ValeMessage>(int(ValeMessage::MoonRelic)+i));
+        if(gained & (1u << 9)) vale_.show(ValeMessage::Mire);
         pendingAudioFlags_ |= AUDIO_SHRINE_CLEANSE;
         parryFlashTimer_ = 0.22f;
         score_ += 200.0f;
@@ -746,6 +892,9 @@ void Engine::interactFinale(const Vec3& position) {
     if (index < 0) return;
     auto& object = castleLevel_.getInteractables()[static_cast<size_t>(index)];
     if (object.type == WorldInteractable::BONFIRE_REST) {
+        checkpoint_ = object.position.z < -100 ? 2 : 1;
+        vale_.show(ValeMessage::FireRested);
+        pendingAudioFlags_ |= AUDIO_BONFIRE;
         flaskCharges_ = maxFlaskCharges_;
         player_.heal(player_.getMaxHp());
         pendingAudioFlags_ |= AUDIO_FLASK_HEAL;
@@ -764,10 +913,13 @@ void Engine::interactFinale(const Vec3& position) {
 
     pendingAudioFlags_ |= AUDIO_SHRINE_CLEANSE;
     if (object.type == WorldInteractable::RELIC_CHEST) {
+        vale_.show(ValeMessage::RelicChest);
         player_.increaseMaxHp(25.0f);
         flaskCharges_ = ++maxFlaskCharges_;
         score_ += 300.0f;
     } else {
+        vale_.show(ValeMessage::Shrine);
+        charge(35);
         score_ += 250.0f;
     }
 }
@@ -808,6 +960,12 @@ void Engine::updateVale(const Vec3& position, bool interactPressed, float dt) {
         pendingAudioFlags_ |= AUDIO_VALE_GATE;
         return;
     }
+    if (site == ValeSite::FireBasin || site == ValeSite::Beacon) {
+        charge(100);
+        score_ += 350;
+        player_.heal(35);
+        pendingAudioFlags_ |= AUDIO_DISCOVERY;
+    }
     if (site == ValeSite::Shortcut) physics_.setMovableWall(ValeLevel::shortcutCollider(), false);
     if (site == ValeSite::WatchChest && vale_.hasUpgrade()) flaskCharges_ = ++maxFlaskCharges_;
     if (site == ValeSite::Lantern) player_.increaseMaxHp(20.0f);
@@ -833,6 +991,7 @@ void Engine::renderFrame() {
     params.timeSec = worldTimeSec_;
     params.damageFlash = clampf(damageFlashTimer_ / 0.36f, 0.0f, 1.0f);
     params.parryFlash = clampf(parryFlashTimer_ / 0.28f, 0.0f, 1.0f);
+    if (reducedMotion_) { params.damageFlash *= .32f; params.parryFlash *= .24f; }
     params.fogStart = cfg_.fogStart;
     params.fogHeightBase = 1.0f;
     params.fogHeightFalloff = 0.20f;
@@ -849,7 +1008,7 @@ void Engine::renderFrame() {
                 params.fogHorizonColor = {0.17f, 0.25f, 0.32f};
                 break;
             case 12:
-                params.fogColor = {0.18f, 0.18f, 0.17f};
+                params.fogColor = {0.195f, 0.244f, 0.29f};
                 params.fogHorizonColor = {0.30f, 0.28f, 0.24f};
                 break;
             case 13:
@@ -861,14 +1020,14 @@ void Engine::renderFrame() {
                 params.fogHorizonColor = {0.26f, 0.34f, 0.36f};
                 break;
             default:
-                params.fogColor = {0.18f, 0.18f, 0.17f};
-                params.fogHorizonColor = {0.35f, 0.31f, 0.25f};
+                params.fogColor = {0.195f, 0.244f, 0.29f};
+                params.fogHorizonColor = {0.64f, 0.47f, 0.35f};
                 break;
         }
         params.valeSkyBlend = 1.0f;
-        params.fogDensity = 0.027f;
+        params.fogDensity = 0.022f;
         params.lightColor = {0.98f, 0.92f, 0.82f};
-        params.ambientColor = {0.46f, 0.47f, 0.51f};
+        params.ambientColor = {0.47f, 0.55f, 0.67f};
     } else if (zone == ZONE_WIDOW_OSSUARY) {
         params.fogColor = {0.19f, 0.16f, 0.21f};
         params.fogHorizonColor = {0.28f, 0.22f, 0.33f};
@@ -881,7 +1040,7 @@ void Engine::renderFrame() {
     } else if (zone == ZONE_CROWN_OVERLOOK) {
         params.fogColor = {0.21f, 0.16f, 0.27f};
         params.fogHorizonColor = {0.37f, 0.23f, 0.43f};
-        params.fogDensity = 0.027f;
+        params.fogDensity = 0.022f;
     } else if (zone == ZONE_CURSED_GRAVEYARD) {
         params.fogColor = {0.10f, 0.13f, 0.14f};
         params.fogHorizonColor = {0.18f, 0.22f, 0.24f};
@@ -898,6 +1057,21 @@ void Engine::renderFrame() {
         params.fogColor = cfg_.fogColorRgb;
     }
 
+    params.lightAt = {0,-100,0};
+    auto consider=[&](Vec3 p) {
+        p.y+=1;
+        if((p-params.cameraPos).lengthSq()<(params.lightAt-params.cameraPos).lengthSq()) params.lightAt=p;
+    };
+    if (showingVale()) {
+        consider({-2.92f,0,8.6f});
+        consider(ValeQuest::kHearth);
+        consider({-29.9f,0,-19.9f});
+        if(vale_.lit()) consider(vale_.basin());
+        if(vale_.rekindled()) consider(vale_.beacon());
+    } else {
+        for (const auto& obj:castleLevel_.getInteractables())
+            if(obj.type==WorldInteractable::BONFIRE_REST) consider(obj.position);
+    }
     renderer_.beginFrame(params);
     if (showingVale()) {
         valeLevel_.draw(renderer_, vale_, worldTimeSec_, player_.getPosition(),
@@ -905,11 +1079,47 @@ void Engine::renderFrame() {
     } else {
         castleLevel_.draw(renderer_, worldTimeSec_);
     }
+    if(!showingVale()) {
+        // Give each required conversation and relic a visible landmark.
+        for (const auto& npc:missions_.getNpcs()) {
+            Vec3 at=npc.position;
+            if (!renderer_.visible(at,3,48)) continue;
+            at.y=physics_.sampleFloorHeight(at.x,at.z,.2f,at.y+1);
+            const Vec3 delta=player_.getPosition()-at;
+            const float yaw=std::atan2(-delta.x,-delta.z);
+            knightModel_.draw(renderer_,at,yaw,knightModel_.evaluatePose(KNIGHT_IDLE,worldTimeSec_,1,0),
+                {.64f,1.31f,1.48f,1});
+            renderer_.drawHalo(at+Vec3{0,2.16f,0},.28f,npc.spoken ? Vec4{.3f,.8f,.7f,1}:Vec4{1,.82f,.39f,1},worldTimeSec_);
+        }
+        for (const auto& relic:missions_.getHiddenRelics()) {
+            if(relic.collected || !renderer_.visible(relic.position,2,50)) continue;
+            Vec3 at=relic.position;
+            at.y=Terrain::sampleHeight(at.x,at.z)+.65f+.13f*std::sin(worldTimeSec_*2);
+            renderer_.drawHalo(at,.47f,{1,.68f,.27f,1},worldTimeSec_);
+            renderer_.drawSparks(at,std::fmod(worldTimeSec_,.31f),true);
+        }
+    }
+    const Vow vow = currentVow();
+    if (vow.step == 1 && renderer_.visible(vow.target, 3, 60)) {
+        const Vec3 at = vow.target;
+        const Vec3 toward = player_.getPosition()-at;
+        const float yaw = std::atan2(-toward.x,-toward.z);
+        const float hover = showingVale() ? 0 : .25f+.10f*std::sin(worldTimeSec_*2);
+        knightModel_.draw(renderer_, at+Vec3{0,hover,0}, yaw,
+            knightModel_.evaluatePose(KNIGHT_IDLE,worldTimeSec_,1,0),
+            showingVale() ? Vec4{1.2f,1.2f,.74f,1} : Vec4{.68f,1.43f,1.88f,1});
+        renderer_.drawHalo(at+Vec3{0,.13f,0},1.2f,{.30f,1,.87f,1},worldTimeSec_);
+        renderer_.drawHalo(at+Vec3{0,2.16f+hover,0},.30f,{.30f,1,.87f,1},worldTimeSec_);
+    }
     knights_.draw(renderer_, knightModel_);
     enemyRoster_.draw(renderer_, worldTimeSec_);
     projectiles_.draw(renderer_, worldTimeSec_);
 
     if (impactAge_ < 0.31f) renderer_.drawSparks(impactOrigin_, impactAge_, impactParry_);
+    if (pulseAge_ < .72f) {
+        renderer_.drawHalo(pulseOrigin_+Vec3{0,.18f,0},pulseAge_*12.5f,{1,.79f,.31f,1},pulseAge_);
+        renderer_.drawHalo(pulseOrigin_+Vec3{0,.51f,0},pulseAge_*11,{.68f,1,.98f,1},-pulseAge_);
+    }
     renderer_.beginFirstPersonPass();
     player_.drawFirstPerson(renderer_);
 
@@ -1013,12 +1223,72 @@ void Engine::fillHudSnapshot(float hudOut[kHudFloatCount]) const {
             snap.waterPan = 0.64f * Vec3::dot(right, delta.normalized());
         }
     }
+    const Vow vow = currentVow();
+    snap.vowId = vow.id;
+    snap.vowStep = vow.step;
+    snap.vowTarget = vow.target;
+    if (canFinishVow(position)) snap.interactSite = int(ValeSite::Pilgrim);
+    snap.position=position;
+    snap.yaw=player_.getYawRad();
+    snap.resonance=resonance_;
+    snap.dodgeReady=player_.dodgeReadiness();
+    snap.pulseAge=pulseAge_;
+    snap.checkpoint=checkpoint_;
+    snap.missionFlags=missions_.saveProgress();
+    snap.objectFlags=objectFlags();
+    snap.messageSerial=vale_.messageSerial();
+    snap.task=int(snap.missionId);
+    if (showingVale()) {
+        if (snap.task==11 && (vale_.readStone() || vale_.bellProgress()>0)) snap.task=30+vale_.bellProgress();
+        if (snap.task==12 && vale_.seeksLocket()) snap.task=33;
+        if (snap.task==12 && vale_.locketFound()) snap.task=34;
+    } else {
+        if (snap.task==0 && !(snap.missionFlags&8)) snap.task=35;
+        if (snap.task==1 && (snap.objectFlags&7)==7) snap.task=36;
+        if (snap.task==2 && !(snap.missionFlags&16)) snap.task=37;
+    }
+    auto bearing=[&](Vec3 at){
+        Vec3 d=at-position;
+        return wrapAngleRad(std::atan2(-d.x,-d.z)-snap.yaw);
+    };
+    auto track=[&](Vec3 at) {
+        snap.waypointRelAngleRad=bearing(at);
+        snap.waypointDistMeters=std::hypot(at.x-position.x,at.z-position.z);
+    };
+    float best=26;
+    snap.nearestKnightHpNorm=-1;
+    auto focus=[&](Vec3 at,int type,float hp,float wind,int phase) {
+        const float angle=bearing(at);
+        const float distance=(position-at).length();
+        const float weight=distance+std::fabs(angle)*3-(wind>0 ? 5 : 0);
+        if (weight>=best || (snap.activeBossType>=0 && type!=snap.activeBossType)) return;
+        best=weight;
+        snap.focusType=type;
+        snap.nearestKnightHpNorm=hp;
+        snap.windup=wind;
+        snap.threatBearing=angle;
+        snap.phase=phase;
+    };
+    for (const auto& k:knights_.getKnights()) if (k.isAlive()) {
+        if (snap.task==20 && k.id==104) track(k.pos);
+        if (k.aggroed && (position-k.pos).lengthSq() < 225)
+            focus(k.pos,k.id==104 ? 8 : 7,k.hp/k.maxHp,
+                k.state==KNIGHT_WINDUP ? .01f+.99f*k.stateTimer/k.stateDuration : 0,0);
+    }
+    for (const auto& e:enemyRoster_.getEnemies()) if(e.alive) {
+        if(snap.task==22 && e.type==ENEMY_CANTOR) track(e.position);
+        if(e.animState!=ANIM_IDLE || e.type==snap.activeBossType)
+            focus(e.position,e.type,e.hp/e.maxHp,e.castTimer>0 ? 1-.99f*e.castTimer/e.windup : 0,e.phase);
+    }
+    for(const auto& p:projectiles_.getProjectiles()) if (p.active && p.hostile &&
+        p.type==PROJ_GROUND_SIGIL && (p.position-position).lengthSq()<p.radius*p.radius)
+        snap.danger=1;
     snap.writeToArray(hudOut);
 }
 
 #ifdef __EMSCRIPTEN__
 int Engine::captureResume(float out[kResumeSize]) const {
-    if (gameState_ != GAME_PLAYING) return -1;
+    if (gameState_ == GAME_VICTORY) return -1;
     const Vec3 position = player_.getPosition();
     out[0] = position.x;
     out[1] = position.y;
@@ -1027,17 +1297,25 @@ int Engine::captureResume(float out[kResumeSize]) const {
     out[4] = player_.getPitchRad();
     out[5] = player_.getHp();
     out[6] = static_cast<float>(flaskCharges_);
-    out[7] = static_cast<float>(missions_.saveProgress());
-    uint32_t objects = 0;
-    if (!showingVale()) {
-        const auto& interactables = castleLevel_.getInteractables();
-        for (size_t i = 0; i < std::min<size_t>(interactables.size(), 16); ++i) {
-            if (interactables[i].activated) objects |= 1u << i;
-        }
+    out[7] = static_cast<float>(missions_.saveProgress() | vows_);
+    out[8]=objectFlags();
+    out[9]=enterFinale_ ? vale_.saveFlags() & ~ValeQuest::kFinale : vale_.saveFlags();
+    out[10]=checkpoint_;
+    uint32_t dead=0;
+    for (const auto& k:knights_.getKnights()) if(!k.isAlive()) {
+        const int bit = showingVale() ? k.id-101 : k.id;
+        if (bit>=0 && bit<24) dead |= 1u << bit;
     }
-    out[8] = static_cast<float>(objects);
-    out[9] = static_cast<float>(enterFinale_ ? vale_.saveFlags() & ~ValeQuest::kFinale : vale_.saveFlags());
-
+    out[11]=dead;
+    out[12]=enemyRoster_.defeatedMask();
+    out[13]=resonance_;
+    out[14]=score_;
+    out[15]=killsCount_;
+    if(gameState_ == GAME_DEFEATED) {
+        out[5]=player_.getMaxHp();
+        out[6]=maxFlaskCharges_;
+        return 0;
+    }
     if (enterFinale_ || activeBossType_ >= 0 || damageFlashTimer_ > 0.0f) return 0;
     for (const auto& knight : knights_.getKnights()) {
         if (knight.isAlive() && knight.aggroed && (knight.pos - position).lengthSq() < 225.0f) return 0;
@@ -1056,12 +1334,37 @@ int Engine::captureResume(float out[kResumeSize]) const {
 void Engine::restoreResume(const float saved[kResumeSize], bool restorePosition) {
     for (int i = 0; i < kResumeSize; ++i) if (!std::isfinite(saved[i])) return;
     if (saved[9] != static_cast<float>(vale_.saveFlags())) return;
+    const auto dead=static_cast<uint32_t>(clampf(saved[11],0,16777215));
+    for(auto& k:knights_.getKnightsMutable()) {
+        const int bit=showingVale() ? k.id-101 : k.id;
+        if (bit>=0 && bit<24 && (dead & (1u<<bit))) {
+            k.state=KNIGHT_DEAD;
+            k.stateTimer=k.stateDuration;
+            k.hp=0;
+        }
+    }
+    enemyRoster_.restoreDefeated(static_cast<uint32_t>(clampf(saved[12],0,16777215)));
+    resonance_=clampf(saved[13],0,100);
+    score_=clampf(saved[14],0,1000000);
+    killsCount_=static_cast<int>(clampf(saved[15],0,10000));
+    const uint32_t mission = static_cast<uint32_t>(clampf(saved[7],0,8191));
+    const uint32_t earned = mission & kVowMask & ~vows_;
+    for (unsigned bit : {1u << 11, 1u << 12}) if (earned & bit) player_.increaseMaxHp(15);
+    vows_ |= earned;
     if (!showingVale()) {
-        missions_.restoreProgress(static_cast<uint32_t>(clampf(saved[7], 0, 2047)));
+        checkpoint_=static_cast<int>(clampf(saved[10],0,2));
+        missions_.restoreProgress(mission & 2047u);
         auto& interactables = castleLevel_.getInteractables();
         const auto objects = static_cast<uint32_t>(clampf(saved[8], 0, 65535));
         for (size_t i = 0; i < std::min<size_t>(interactables.size(), 16); ++i) {
-            interactables[i].activated = interactables[i].activated || (objects & (1u << i)) != 0;
+            auto& object=interactables[i];
+            if ((objects & (1u << i)) && !object.activated) {
+                object.activated=true;
+                if (object.type==WorldInteractable::RELIC_CHEST && object.cacheId==0) {
+                    player_.increaseMaxHp(25);
+                    ++maxFlaskCharges_;
+                }
+            }
         }
     }
     Vec3 position{saved[0], saved[1], saved[2]};
@@ -1074,20 +1377,16 @@ void Engine::restoreResume(const float saved[kResumeSize], bool restorePosition)
         player_.restoreAt(position, saved[3], saved[4], saved[5]);
         lastSafeFooting_ = position;
     } else {
-        player_.restoreAt(cfg.spawnPos, cfg.spawnYawRad, -0.03f, saved[5]);
+        lastSafeFooting_=refuge();
+        player_.restoreAt(lastSafeFooting_, cfg.spawnYawRad, -0.03f, saved[5]);
     }
     flaskCharges_ = static_cast<int>(clampf(saved[6], 0.0f, static_cast<float>(maxFlaskCharges_)));
 }
 
 void Engine::retreatToRefuge() {
     const auto& cfg = player_.getConfig();
-    Vec3 refuge = cfg.spawnPos;
-    if (showingVale() && vale_.atCheckpoint()) {
-        refuge = ValeQuest::kHearth + Vec3{2, 0, 0};
-        refuge.y = ValeLevel::height(refuge.x, refuge.z);
-    }
-    player_.restoreAt(refuge, cfg.spawnYawRad, -0.03f, player_.getHp());
-    lastSafeFooting_ = refuge;
+    lastSafeFooting_=refuge();
+    player_.restoreAt(lastSafeFooting_,cfg.spawnYawRad,-.03f,player_.getHp());
     projectiles_.clear();
     hitstopTimer_ = damageFlashTimer_ = parryFlashTimer_ = 0.0f;
     activeBossHpNorm_ = -1.0f;
@@ -1098,8 +1397,7 @@ void Engine::retreatToRefuge() {
 int32_t Engine::stepAndRender(float dtSec, float hudOut[kHudFloatCount]) {
     if (rebuildLevel_ && renderer_.isInitialized()) buildCurrentLevel();
     const float clampedDt = clampf(dtSec, 0.0001f, cfg_.maxFrameDeltaSec);
-    const float instFps = 1.0f / clampedDt;
-    smoothedFps_ = lerpf(smoothedFps_, instFps, 0.12f);
+    if (dtSec > 0) smoothedFps_ = lerpf(smoothedFps_, 1.0f/dtSec, 0.12f);
 
     if (!paused_) {
         accumulator_ += clampedDt;
@@ -1122,7 +1420,7 @@ int32_t Engine::stepAndRender(float dtSec, float hudOut[kHudFloatCount]) {
         latchedJump_ = false;
         latchedDodge_ = false;
         latchedFlask_ = false;
-        latchedInteract_ = false;
+        latchedInteract_ = latchedPulse_ = false;
     }
 
     if (gateOpening_ >= ValeQuest::kGateOpeningSeconds) {

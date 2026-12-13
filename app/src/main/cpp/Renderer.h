@@ -51,6 +51,7 @@ struct RenderFrameParams {
     Mat4 view = Mat4::identity();
     Mat4 proj = Mat4::identity();
     Vec3 cameraPos = {0.0f, 0.0f, 0.0f};
+    Vec3 lightAt{};
     float timeSec = 0.0f;
     float damageFlash = 0.0f;
     float parryFlash = 0.0f;
@@ -94,6 +95,9 @@ public:
                        float affineStrength = 0.0f);
 
     void beginFrame(const RenderFrameParams& params);
+    bool visible(Vec3 center, float radius, float farLimit) const;
+    void drawHalo(Vec3 center, float radius, Vec4 tint, float turn = 0);
+    void drawShadow(Vec3 position, float radius);
     void drawSparks(Vec3 origin, float age, bool gold);
     void drawWorldBatch(const RenderBatch& batch);
     void beginFirstPersonPass();
@@ -148,7 +152,7 @@ private:
 
     GpuMesh skyDome_;
     GpuMesh fullscreenQuad_;
-    GpuMesh sparkMesh_;
+    GpuMesh sparkMesh_, halo_, shadow_;
 
     std::array<Texture2D, static_cast<size_t>(TextureId::Count)> textures_{};
 
@@ -163,6 +167,7 @@ private:
         GLint lightColor = -1;
         GLint ambientColor = -1;
         GLint diffuseTex = -1;
+        GLint ashTex = -1, pathTex = -1;
         GLint affineStrength = -1;
         GLint tintColor = -1;
         GLint cameraPos = -1;
@@ -178,6 +183,7 @@ private:
         GLint emission = -1;
         GLint textureScroll = -1;
         GLint worldTime = -1;
+        GLint lightAt = -1;
     } worldU_;
 
     struct SkyUniforms {

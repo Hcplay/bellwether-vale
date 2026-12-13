@@ -27,8 +27,7 @@ jobs:
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           bash web/build.sh
-          node --check dist/game.mjs
-          node --check dist/sound.mjs
+          for module in dist/*.mjs; do node --check "$module"; done
           python3 web/verify_dist.py
       - uses: actions/upload-artifact@v4
         with:
@@ -50,7 +49,7 @@ jobs:
           fi
           cp -a "$RUNNER_TEMP/vale-dist/." .
           touch .nojekyll
-          git add .nojekyll LICENSE *.txt *.html *.css *.mjs *.json *.b64
+          git add .nojekyll LICENSE *.txt *.html *.css *.mjs *.bin *.wasm *.webp *.woff2
           if [[ -f CNAME ]]; then git add CNAME; fi
           git commit -m "Build browser game from ${GITHUB_SHA:0:12}" --allow-empty
           git push origin HEAD:web-release

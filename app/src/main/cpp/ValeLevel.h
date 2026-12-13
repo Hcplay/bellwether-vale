@@ -25,7 +25,7 @@ public:
 
 private:
     GpuMesh lowlands_, skyline_;
-    GpuMesh ground_, road_, trail_, creek_, masonry_, timber_, props_, gate_, locket_, lantern_;
+    GpuMesh ground_, creek_, masonry_, timber_, props_, gate_, locket_, lantern_;
     GpuMesh chapelBeacon_, riverBeacon_, ghost_, realmProps_, hearth_;
     GpuMesh keeper_, ferryman_, northGate_, emblems_, ember_, millWheel_, lostSeal_, monasteryLight_;
     GpuMesh reeds_, ferryBoat_;

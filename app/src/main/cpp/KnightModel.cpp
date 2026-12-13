@@ -105,88 +105,123 @@ void KnightModel::build() {
         {0.0f, -0.42f, 0.0f}     // BONE_FOOT_R
     }};
 
-    // 1. Pelvis (mail hip core + front armored fauld / codpiece + belt)
+    // Deep overlapping faulds, fluted breastplate and a ridged, visored helm.
+    // Decorative pieces share a vertex-colour batch per bone.
+    constexpr auto brass = packRgba8(221,151,66);
+    constexpr auto pale = packRgba8(255,211,133);
+    constexpr auto velvet = packRgba8(133,19,28);
+    constexpr auto shadow = packRgba8(22,16,21);
+    auto lathe = [](MeshData& mesh, std::vector<Vec2> profile, Vec3 size,
+                    uint32_t color, Vec3 offset = {}) {
+        MeshData part;
+        MeshBuilder::addLatheProfile(part, profile, 16, kUvPlateMin,kUvPlateMax,color);
+        mesh.append(part, Mat4::translation(offset)*Mat4::scale(size));
+    };
+    auto stud = [](MeshData& m, Vec3 pos, Vec3 scale, uint32_t color) {
+        MeshData pearl;
+        MeshBuilder::addDome(pearl,1,5,8,true,{}, {1,1},color);
+        m.append(pearl,Mat4::translation(pos)*Mat4::scale(scale));
+    };
+    auto strip = [](MeshData& mesh, Vec3 a, Vec3 b, Vec3 c, Vec3 d, uint32_t color) {
+        MeshBuilder::addQuad(mesh,a,b,c,d,Vec3::cross(b-a,d-a).normalized(),{},{0,1},{1,1},{1,0},color);
+    };
     {
         MeshData m;
-        MeshData core;
-        MeshBuilder::addCylinder(core, 0.135f, 0.155f, 0.17f, 8, 1, true, kUvMailMin, kUvMailMax, 0xFFFFFFFFu, true);
-        m.append(core, Mat4::scale({1.16f, 1.0f, 0.85f}));
-        MeshBuilder::addBoxUvRect(m, {0.0f, -0.02f, -0.105f}, {0.075f, 0.07f, 0.045f}, kUvSegMin, kUvSegMax);
-        MeshBuilder::addBoxUvRect(m, {0.0f, 0.055f, 0.0f}, {0.175f, 0.028f, 0.138f}, kUvPlateMin, kUvPlateMax);
+        for (int i=0; i<3; ++i) {
+            float y = -.14f + .076f*i;
+            float r = .245f - .019f*i;
+            lathe(m,{{r,y},{r+.006f,y+.012f},{r-.028f,y+.102f}},{1,1,.76f},0xFFFFFFFFu);
+        }
         boneMeshes_[BONE_PELVIS] = m.uploadToGpu();
     }
-
-    // 2. Torso (broad sculpted steel cuirass + gorget collar + side tassets)
     {
-        MeshData m;
-        MeshData cuirass;
-        std::vector<Vec2> prof = {
-            {0.145f, 0.00f},
-            {0.155f, 0.12f},
-            {0.215f, 0.30f},
-            {0.220f, 0.41f},
-            {0.145f, 0.47f},
-            {0.095f, 0.50f}
-        };
-        MeshBuilder::addLatheProfile(cuirass, prof, 10, kUvPlateMin, kUvPlateMax);
-        m.append(cuirass, Mat4::scale({1.18f, 1.0f, 0.80f}));
-
-        // Gorget neck ring
-        MeshData gorget;
-        MeshBuilder::addCylinder(gorget, 0.13f, 0.105f, 0.07f, 10, 1, false, kUvPlateMin, kUvPlateMax);
-        m.append(gorget, Mat4::translation({0.0f, 0.46f, 0.0f}));
-
-        // Segmented hip tasset flaps
-        MeshData tasset;
-        MeshBuilder::addBoxUvRect(tasset, {0.0f, 0.0f, 0.0f}, {0.095f, 0.11f, 0.022f}, kUvSegMin, kUvSegMax);
-        m.append(tasset, Mat4::translation({-0.14f, -0.05f, -0.11f}) * Mat4::rotationZ(0.14f) * Mat4::rotationY(0.28f));
-        m.append(tasset, Mat4::translation({+0.14f, -0.05f, -0.11f}) * Mat4::rotationZ(-0.14f) * Mat4::rotationY(-0.28f));
-
-        boneMeshes_[BONE_TORSO] = m.uploadToGpu();
+        MeshData m, detail;
+        lathe(m,{{.184f,-.026f},{.176f,.11f},{.234f,.22f},{.276f,.344f},
+                 {.25f,.408f},{.128f,.49f},{.09f,.51f}}, {1,1,.79f},0xFFFFFFFFu);
+        lathe(m,{{.152f,.42f},{.157f,.452f},{.136f,.52f},{.152f,.539f}},
+              {1,1,1},0xFFFFFFFFu);
+        for (float side : {-1.f,1.f}) {
+            // Twin gilded chevrons follow the curved breastplate.
+            for (int row=0;row<2;row++) {
+                const float y=.19f+.061f*row;
+                strip(detail,{0,y,-.207f},{0,y+.017f,-.208f},
+                      {.19f*side,y+.134f,-.151f},{.19f*side,y+.106f,-.153f},brass);
+            }
+            stud(detail,{.175f*side,.411f,-.14f},{.052f,.051f,.033f},brass);
+            stud(detail,{.175f*side,.411f,-.169f},{.023f,.023f,.012f},pale);
+            for (int i=0;i<3;i++) {
+                const float y=.072f*i;
+                stud(detail,{.09f*side,.09f+y,-.149f-.026f*i},{.009f,.009f,.009f},pale);
+            }
+        }
+        lathe(detail,{{.199f,-.021f},{.195f,.054f}},{1,1,.81f},shadow);
+        stud(detail,{0,.02f,-.157f},{.056f,.056f,.024f},brass);
+        lathe(detail,{{.236f,.422f},{.223f,.465f},{.15f,.505f}},{1,1,.87f},velvet);
+        // Order of the Chime medallion
+        lathe(detail,{{.064f,.281f},{.048f,.306f},{.038f,.362f},{.015f,.381f}},
+              {1,1,.44f},pale,{0,0,-.224f});
+        stud(detail,{0,.272f,-.225f},{.017f,.017f,.017f},brass);
+        for (int i=0;i<10;i++) {
+            float a=(i-5)*.2f,b=a+.2f;
+            auto capePoint=[](float u,int row) {
+                const float pleat=.035f*std::cos(5*kPi*u);
+                return Vec3{u*(.23f+.066f*row), .432f-.49f*row-(row==2?.08f*std::cos(u*9):0),
+                           .15f+.076f*row+pleat};
+            };
+            for (int j=0;j<2;j++)
+                strip(detail,capePoint(a,j),capePoint(a,j+1),capePoint(b,j+1),capePoint(b,j),
+                      i%2?velvet:packRgba8(91,13,24));
+        }
+        boneMeshes_[BONE_TORSO]=m.uploadToGpu();
+        regalia_=detail.uploadToGpu();
     }
-
-    // 3. Head (dark mail neck + sallet/barbute steel helmet + dark T-visor)
     {
-        MeshData m;
-        MeshData neck;
-        MeshBuilder::addCylinder(neck, 0.085f, 0.078f, 0.08f, 8, 1, true, kUvMailMin, kUvMailMax);
-        m.append(neck, Mat4::translation({0.0f, 0.0f, 0.0f}));
-
-        MeshData crown;
-        MeshBuilder::addDome(crown, 0.122f, 5, 10, false, kUvPlateMin, kUvPlateMax);
-        m.append(crown, Mat4::translation({0.0f, 0.13f, 0.0f}) * Mat4::scale({0.94f, 1.05f, 1.08f}));
-
-        MeshData visor;
-        MeshBuilder::addCylinder(visor, 0.108f, 0.122f, 0.11f, 10, 1, true, kUvPlateMin, kUvPlateMax);
-        m.append(visor, Mat4::translation({0.0f, 0.04f, 0.0f}) * Mat4::scale({0.94f, 1.0f, 1.08f}));
-
-        // Dark iron visor face slit
-        MeshBuilder::addBoxUvRect(m, {0.0f, 0.10f, -0.122f}, {0.068f, 0.022f, 0.018f}, kUvMailMin, kUvMailMax);
-        MeshBuilder::addBoxUvRect(m, {0.0f, 0.065f, -0.118f}, {0.018f, 0.036f, 0.018f}, kUvMailMin, kUvMailMax);
-
-        boneMeshes_[BONE_HEAD] = m.uploadToGpu();
+        MeshData m, trim, eyes;
+        lathe(m,{{.092f,-.02f},{.12f,.07f},{.138f,.14f},{.136f,.215f},
+                 {.107f,.277f},{.055f,.313f},{.002f,.332f}},{1,1,1.09f},0xFFFFFFFFu);
+        lathe(m,{{.079f,.012f},{.114f,.049f},{.142f,.136f}},
+              {1,1,1.23f},0xFFFFFFFFu,{0,0,-.014f});
+        lathe(trim,{{.145f,.133f},{.146f,.168f}},{1,1,1.2f},shadow,{0,0,-.014f});
+        lathe(trim,{{.157f,.17f},{.145f,.194f},{.136f,.202f}},{1,1,1.25f},brass);
+        for(float s : {-1.f,1.f}) {
+            strip(eyes,{s*.014f,.138f,-.191f},{s*.014f,.153f,-.192f},
+                  {s*.101f,.17f,-.151f},{s*.084f,.148f,-.165f},packRgba8(255,130,31));
+            for (int i=0;i<3;++i) {
+                const float x=.034f+i*.022f;
+                MeshBuilder::addBoxUvRect(trim,{s*x,.082f,-.165f+i*.008f},
+                    {.005f,.021f,.005f},{},{1,1},shadow);
+            }
+            stud(trim,{s*.14f,.168f,.0f},{.022f,.043f,.043f},brass);
+            // Swept wing crests, mounted above each hinge.
+            for(int i=0;i<3;i++) {
+                const float lift=.455f-i*.053f;
+                const float z=.014f+i*.041f;
+                strip(trim,{s*.127f,.172f,z-.03f},{s*.148f,.219f,z-.038f},
+                      {s*(.226f+i*.017f),lift,z+.093f},{s*.174f,.257f,z+.038f},
+                      i%2?brass:pale);
+            }
+        }
+        strip(trim,{-.015f,.053f,-.168f},{-.012f,.198f,-.195f},
+              {.012f,.198f,-.195f},{.015f,.053f,-.168f},brass);
+        stud(trim,{0,.244f,-.104f},{.022f,.104f,.064f},brass);
+        boneMeshes_[BONE_HEAD]=m.uploadToGpu();
+        crest_=trim.uploadToGpu();
+        eyes_=eyes.uploadToGpu();
     }
-
-    // 4 & 6. Upper Arms (pauldron dome + dark chainmail bicep + steel rerebrace)
-    auto buildUpperArm = [&](float sideSign) -> GpuMesh {
+    auto buildUpperArm = [&](float side) {
         MeshData m;
-        MeshData pauldron;
-        MeshBuilder::addDome(pauldron, 0.115f, 4, 8, false, kUvPlateMin, kUvPlateMax);
-        m.append(pauldron, Mat4::translation({sideSign * 0.02f, 0.01f, 0.0f}) *
-                           Mat4::rotationZ(-sideSign * 0.28f) *
-                           Mat4::scale({1.08f, 0.95f, 1.05f}));
-
-        MeshData arm;
-        buildLimbDownCylinder(arm, 0.072f, 0.060f, 0.27f, kUvMailMin, kUvMailMax, 8);
-        m.append(arm);
-
-        MeshData rerebrace;
-        MeshBuilder::addCylinder(rerebrace, 0.066f, 0.074f, 0.15f, 8, 1, false, kUvSegMin, kUvSegMax);
-        m.append(rerebrace, Mat4::translation({0.0f, -0.22f, 0.0f}));
+        buildLimbDownCylinder(m,.087f,.069f,.29f,kUvMailMin,kUvMailMax,10);
+        for (int i=0;i<3;i++) {
+            const float r=.12f+i*.017f;
+            const float y=-.176f+i*.07f;
+            lathe(m,{{r,y},{r+.008f,y+.018f},{r*.88f,y+.084f},
+                     {r*.5f,y+.15f},{.015f,y+.183f}},
+                  {1,1,1.09f},0xFFFFFFFFu,{side*.035f,0,0});
+        }
         return m.uploadToGpu();
     };
-    boneMeshes_[BONE_UPPER_ARM_L] = buildUpperArm(-1.0f);
-    boneMeshes_[BONE_UPPER_ARM_R] = buildUpperArm(+1.0f);
+    boneMeshes_[BONE_UPPER_ARM_L] = buildUpperArm(-1);
+    boneMeshes_[BONE_UPPER_ARM_R] = buildUpperArm(1);
 
     // 5 & 7. Forearms (elbow couter + tapered steel vambrace + dark iron gauntlet fist)
     auto buildForearm = [&]() -> GpuMesh {
@@ -290,6 +325,9 @@ void KnightModel::destroy() {
     for (auto& mesh : boneMeshes_) {
         mesh.destroy();
     }
+    regalia_.destroy();
+    crest_.destroy();
+    eyes_.destroy();
     built_ = false;
 }
 
@@ -520,7 +558,7 @@ void KnightModel::draw(Renderer& renderer,
         batch.mesh = &boneMeshes_[i];
         batch.model = boneMats[i];
         batch.tint = tint;
-        batch.metallic = 0.86f;
+        batch.metallic = 0.60f;
         batch.specPower = 26.0f;
 
         if (i == BONE_SWORD) {
@@ -538,6 +576,20 @@ void KnightModel::draw(Renderer& renderer,
         }
         renderer.drawWorldBatch(batch);
     }
+    RenderBatch accents;
+    accents.textureId = renderer.getTexture(TextureId::VertexColor);
+    accents.doubleSided = true;
+    accents.mesh = &regalia_;
+    accents.model = boneMats[BONE_TORSO];
+    accents.tint = tint;
+    renderer.drawWorldBatch(accents);
+    accents.mesh = &crest_;
+    accents.model = boneMats[BONE_HEAD];
+    accents.metallic = .28f;
+    renderer.drawWorldBatch(accents);
+    accents.mesh = &eyes_;
+    accents.emission = 1.0f;
+    renderer.drawWorldBatch(accents);
 }
 
 }  // namespace psx

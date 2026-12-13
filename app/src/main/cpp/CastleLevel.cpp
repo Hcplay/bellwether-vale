@@ -163,7 +163,8 @@ void CastleLevel::build(Renderer& renderer, PhysicsWorld& physics, AAssetManager
     // Zone 4: Cursed Village & Ash Graveyard (z: -45 .. -118)
     placeProp(crypt, -24.0f, -60.0f, 0.4f, 1.35f, 2.2f, 4.5f);
     placeProp(crypt, 24.0f, -94.0f, -0.5f, 1.35f, 2.2f, 4.5f);
-    placeProp(cottage, -28.0f, -86.0f, 0.8f, 1.15f, 2.8f, 4.8f);
+    // Leave a clear approach around the chest and the nearby moonlit relic.
+    placeProp(cottage, -34.0f, -84.0f, 0.8f, 1.15f, 2.8f, 4.8f);
     placeProp(cottage, 26.0f, -64.0f, -0.9f, 1.15f, 2.8f, 4.8f);
 
     // Gravestones & Iron Fences lining the graveyard
@@ -202,7 +203,7 @@ void CastleLevel::build(Renderer& renderer, PhysicsWorld& physics, AAssetManager
     // Zone 6: Wizard's Obsidian Spire broken columns framing the causeway & sanctum
     for (int i = 0; i < 6; ++i) {
         const float cz = -205.0f - static_cast<float>(i) * 9.5f;
-        const float span = (cz < -224.0f) ? 16.0f : 7.0f;
+        const float span = (cz < -224.0f) ? 16.0f : 10.5f;
         placeProp(colBroken, -span, cz, 0.3f * i, 1.35f, 0.85f, 3.8f, packRgba8(170, 150, 210));
         placeProp(colBroken, span, cz, -0.3f * i, 1.35f, 0.85f, 3.8f, packRgba8(170, 150, 210));
     }
@@ -470,7 +471,7 @@ int CastleLevel::findInteractable(Vec3 player, float yaw, const PhysicsWorld& ph
         const float distance = delta.length();
         if (distance > std::max(3.0f, object.radius) || distance >= closest ||
             (distance > 0.8f && Vec3::dot(delta, forward) < distance * 0.42f) ||
-            !physics.hasLineOfSightXZ(player, object.position, player.y + 0.65f)) continue;
+            !physics.hasLineOfSightXZ(player, object.position, std::max(player.y, object.position.y) + 0.83f)) continue;
         index = static_cast<int>(i);
         closest = distance;
     }

@@ -70,7 +70,13 @@ public:
     bool graphicsReady() const { return renderer_.isInitialized(); }
     void resetGame();
 #ifdef __EMSCRIPTEN__
-    static constexpr int kResumeSize = 10;
+    static constexpr int kResumeSize = 16;
+    void setRoute(unsigned seed) { vale_.setRoute(seed); }
+    void setComfort(int difficulty, bool reducedMotion) {
+        player_.setDamageScale(difficulty==0 ? .48f : difficulty==2 ? 1.42f : 1.f);
+        reducedMotion_ = reducedMotion;
+        player_.setMotion(reducedMotion ? 0 : 1);
+    }
     int captureResume(float out[kResumeSize]) const;
     void restoreResume(const float saved[kResumeSize], bool restorePosition);
     void retreatToRefuge();
@@ -113,6 +119,27 @@ private:
     bool latchedDodge_ = false;
     bool latchedFlask_ = false;
     bool latchedInteract_ = false;
+    bool latchedPulse_ = false;
+    float resonance_ = 40;
+    float pulseAge_ = 1;
+    Vec3 pulseOrigin_{};
+    bool reducedMotion_ = false;
+    // Store the two completed vows in the high bits of the mission save word.
+    static constexpr unsigned kVowMask = 3u << 11;
+    unsigned vows_ = 0;
+    struct Vow {
+        int id, step;
+        Vec3 target;
+        unsigned bit;
+    };
+    Vow currentVow() const;
+    bool canFinishVow(Vec3 player) const;
+    void finishVow();
+    int checkpoint_ = 0;
+    Vec3 refuge() const;
+    uint32_t objectFlags() const;
+    void charge(float amount);
+    void ringBell();
     bool enterFinale_ = false;
     float gateOpening_ = 0.0f;
     bool showingVale() const { return enterFinale_ || !vale_.inFinale(); }

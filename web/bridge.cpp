@@ -14,7 +14,7 @@ EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = 0;
 }
 
 extern "C" {
-EMSCRIPTEN_KEEPALIVE int vale_start(unsigned save) {
+EMSCRIPTEN_KEEPALIVE int vale_start(unsigned save, unsigned seed) {
     EmscriptenWebGLContextAttributes options;
     emscripten_webgl_init_context_attributes(&options);
     options.majorVersion = 2;
@@ -24,6 +24,7 @@ EMSCRIPTEN_KEEPALIVE int vale_start(unsigned save) {
     if (context <= 0 || emscripten_webgl_make_context_current(context) != EMSCRIPTEN_RESULT_SUCCESS) return 0;
     std::ifstream config("/game/game_config.json");
     const std::string json{std::istreambuf_iterator<char>(config), std::istreambuf_iterator<char>()};
+    engine.setRoute(seed);
     engine.init(&assets, json, save);
     engine.onSurfaceCreated();
     return engine.graphicsReady() && glGetError() == GL_NO_ERROR;
@@ -46,6 +47,7 @@ EMSCRIPTEN_KEEPALIVE unsigned vale_step(float dt, float x, float y, float dx, fl
     input.dodgePressed = keys & 16;
     input.flaskPressed = keys & 32;
     input.interactPressed = keys & 64;
+    input.pulsePressed = keys & 128;
     engine.setInput(input);
     return engine.stepAndRender(dt, hud);
 }
@@ -61,8 +63,9 @@ EMSCRIPTEN_KEEPALIVE int vale_capture_resume() { return engine.captureResume(res
 EMSCRIPTEN_KEEPALIVE void vale_restore_resume(int position) { engine.restoreResume(resume, position != 0); }
 EMSCRIPTEN_KEEPALIVE void vale_retreat() { engine.retreatToRefuge(); }
 EMSCRIPTEN_KEEPALIVE void vale_reset() { engine.resetGame(); }
-EMSCRIPTEN_KEEPALIVE void vale_settings(int resolution, int snap, int dither) {
+EMSCRIPTEN_KEEPALIVE void vale_settings(int resolution, int snap, int dither, float fov, int difficulty, int reduced) {
+    engine.setComfort(difficulty, reduced);
     engine.setPsxPreset(resolution);
-    engine.setPsxOptions(snap, dither, 68.0f);
+    engine.setPsxOptions(snap, dither, fov);
 }
 }

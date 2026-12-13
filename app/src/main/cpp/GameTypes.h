@@ -12,7 +12,7 @@ constexpr float kTwoPi = 6.28318530717958647692f;
 constexpr float kHalfPi = 1.57079632679489661923f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
-constexpr int kHudFloatCount = 35;
+constexpr int kHudFloatCount = 55;
 
 inline float clampf(float v, float lo, float hi) {
     return (v < lo) ? lo : ((v > hi) ? hi : v);
@@ -32,9 +32,8 @@ inline float samplePoseTime(float seconds, float fps = 12.0f) {
 }
 
 inline float wrapAngleRad(float a) {
-    while (a > kPi) a -= kTwoPi;
-    while (a < -kPi) a += kTwoPi;
-    return a;
+    if (!std::isfinite(a)) return 0;
+    return std::fabs(a) <= kPi ? a : std::remainder(a, kTwoPi);
 }
 
 inline float moveTowardsAngle(float current, float target, float maxDelta) {
@@ -383,11 +382,14 @@ struct PsxPreset {
     int snapGridH;
 };
 
-constexpr std::array<PsxPreset, 4> kPsxPresets = {{
+constexpr std::array<PsxPreset, 7> kPsxPresets = {{
     {320, 180, 320, 180},
     {426, 240, 320, 180},
     {480, 270, 480, 270},
-    {640, 360, 640, 360}
+    {640, 360, 640, 360},
+    {854, 480, 640, 360},
+    {960, 540, 640, 360},
+    {1280, 720, 640, 360}
 }};
 
 enum ZoneId : int32_t {
@@ -450,7 +452,11 @@ enum AudioEventFlags : int32_t {
     AUDIO_STEP_STONE = 1 << 18,
     AUDIO_STEP_WATER = 1 << 19,
     AUDIO_DISCOVERY = 1 << 20,
-    AUDIO_STEP_WOOD = 1 << 21
+    AUDIO_STEP_WOOD = 1 << 21,
+    AUDIO_RESONANCE = 1 << 22,
+    AUDIO_BELL_READY = 1 << 23,
+    AUDIO_BOSS_PHASE = 1 << 24,
+    AUDIO_BONFIRE = 1 << 25
 };
 
 struct PlayerInputState {
@@ -465,6 +471,7 @@ struct PlayerInputState {
     bool dodgePressed = false;
     bool flaskPressed = false;
     bool interactPressed = false;
+    bool pulsePressed = false;
 };
 
 struct HudSnapshot {
@@ -504,6 +511,24 @@ struct HudSnapshot {
     float waterVolume = 0.0f;
     float waterPan = 0.0f;
     bool combatReady = true;
+    Vec3 position{};
+    float yaw = 0;
+    float resonance = 0;
+    float dodgeReady = 0;
+    int focusType = -1;
+    float windup = 0;
+    float threatBearing = 0;
+    int phase = 0;
+    float pulseAge = 1;
+    int task = 0;
+    int checkpoint = 0;
+    int missionFlags = 0;
+    int objectFlags = 0;
+    int messageSerial = 0;
+    float danger = 0;
+    int vowId = 0;
+    int vowStep = 0;
+    Vec3 vowTarget{};
 
     void writeToArray(float out[kHudFloatCount]) const {
         out[0] = playerHp;
@@ -541,6 +566,26 @@ struct HudSnapshot {
         out[32] = waterVolume;
         out[33] = waterPan;
         out[34] = combatReady ? 1.0f : 0.0f;
+        out[35] = position.x;
+        out[36] = position.z;
+        out[37] = yaw;
+        out[38] = resonance;
+        out[39] = dodgeReady;
+        out[40] = focusType;
+        out[41] = windup;
+        out[42] = threatBearing;
+        out[43] = phase;
+        out[44] = pulseAge;
+        out[45] = task;
+        out[46] = checkpoint;
+        out[47] = missionFlags;
+        out[48] = objectFlags;
+        out[49] = messageSerial;
+        out[50] = danger;
+        out[51] = vowId;
+        out[52] = vowStep;
+        out[53] = vowTarget.x;
+        out[54] = vowTarget.z;
     }
 };
 
