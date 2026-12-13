@@ -1,6 +1,6 @@
 @font-face {
   font-family: Cinzel;
-  src: url("./cinzel.woff2?v=dd8e831596fa") format("woff2");
+  src: url("./cinzel.woff2?v=558d3336ff9f") format("woff2");
   font-weight: 400 900;
   font-display: swap;
 }
@@ -116,7 +116,7 @@ p {
   background:
     linear-gradient(90deg, #030c1259, transparent 67%),
     linear-gradient(0deg, #040b10a8, transparent 23%),
-    url("./vale.webp?v=dd8e831596fa") 64% center/cover;
+    url("./vale.webp?v=558d3336ff9f") 64% center/cover;
 }
 .box {
   align-self: center;
@@ -812,7 +812,7 @@ progress::-moz-progress-bar {
   #panel {
     background:
       linear-gradient(0deg, #040b10 10%, #09131acc 48%, transparent 85%),
-      url("./vale.webp?v=dd8e831596fa") 85% top/auto 78% no-repeat,
+      url("./vale.webp?v=558d3336ff9f") 85% top/auto 78% no-repeat,
       #040b10;
   }
   .box {

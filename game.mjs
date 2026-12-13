@@ -1,6 +1,6 @@
-import { drawAtlas } from "./atlas.mjs?v=dd8e831596fa";
-import { actions, districts, messages, missions, foes, vows } from "./text.mjs?v=dd8e831596fa";
-import { Sound } from "./sound.mjs?v=dd8e831596fa";
+import { drawAtlas } from "./atlas.mjs?v=558d3336ff9f";
+import { actions, districts, messages, missions, foes, vows } from "./text.mjs?v=558d3336ff9f";
+import { Sound } from "./sound.mjs?v=558d3336ff9f";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game");
@@ -161,7 +161,7 @@ const prefIds = [
   "dither",
   "auto-full",
 ];
-$("resolution").selectedIndex = handheld.matches ? 3 : 5;
+$("resolution").selectedIndex = handheld.matches ? 2 : 3;
 $("auto-full").checked = handheld.matches;
 $("motion").checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
 $("size").value = touchSize;
@@ -298,9 +298,9 @@ async function downloadGame(signal) {
   const [engine, wasmBinary, archive] = await Promise.all([
     offline
       ? import("data:text/javascript;base64," + localBuild["engine.mjs"])
-      : import("./engine.mjs?v=dd8e831596fa"),
-    offline ? bytes("engine.wasm") : get("./engine.wasm?v=dd8e831596fa", "arrayBuffer", signal),
-    offline ? bytes("world.bin") : get("./world.bin?v=dd8e831596fa", "arrayBuffer", signal),
+      : import("./engine.mjs?v=558d3336ff9f"),
+    offline ? bytes("engine.wasm") : get("./engine.wasm?v=558d3336ff9f", "arrayBuffer", signal),
+    offline ? bytes("world.bin") : get("./world.bin?v=558d3336ff9f", "arrayBuffer", signal),
   ]);
   $("status").textContent = "Opening the Vale…";
   const raw = await new Response(
