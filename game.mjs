@@ -1,6 +1,6 @@
-import { drawAtlas } from "./atlas.mjs?v=d022931332b2";
-import { actions, districts, messages, missions, foes, vows } from "./text.mjs?v=d022931332b2";
-import { Sound } from "./sound.mjs?v=d022931332b2";
+import { drawAtlas } from "./atlas.mjs?v=ea18c284baab";
+import { actions, districts, messages, missions, foes, vows } from "./text.mjs?v=ea18c284baab";
+import { Sound } from "./sound.mjs?v=ea18c284baab";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game");
@@ -298,9 +298,9 @@ async function downloadGame(signal) {
   const [engine, wasmBinary, archive] = await Promise.all([
     offline
       ? import("data:text/javascript;base64," + localBuild["engine.mjs"])
-      : import("./engine.mjs?v=d022931332b2"),
-    offline ? bytes("engine.wasm") : get("./engine.wasm?v=d022931332b2", "arrayBuffer", signal),
-    offline ? bytes("world.bin") : get("./world.bin?v=d022931332b2", "arrayBuffer", signal),
+      : import("./engine.mjs?v=ea18c284baab"),
+    offline ? bytes("engine.wasm") : get("./engine.wasm?v=ea18c284baab", "arrayBuffer", signal),
+    offline ? bytes("world.bin") : get("./world.bin?v=ea18c284baab", "arrayBuffer", signal),
   ]);
   $("status").textContent = "Opening the Vale…";
   const raw = await new Response(
@@ -616,6 +616,8 @@ function updateHud(hud, dt, flags) {
   put("range", Math.round(tracking ? Math.hypot(dx, dz) : hud[21]) + " m");
   $("health").max = hud[1];
   $("health").value = hud[0];
+  $("stamina").max = hud[3];
+  $("stamina").value = hud[2];
   put("hp", Math.ceil(hud[0]) + " / " + hud[1]);
   put("district", districts[hud[12]] || "");
   $("charge").value = hud[38];
@@ -726,6 +728,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (paused) return;
+  if (sound.needsGesture()) sound.unlock();
   keys.add(event.code);
   const commands = { Space: 8, KeyQ: 16, KeyH: 32, KeyE: 64, KeyJ: 1, KeyR: 128 };
   if (commands[event.code]) {
@@ -737,6 +740,7 @@ window.addEventListener("keyup", (event) => keys.delete(event.code));
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 canvas.addEventListener("pointerdown", (event) => {
   if (paused) return;
+  if (sound.needsGesture()) sound.unlock();
   event.preventDefault();
   if (event.pointerType === "mouse") {
     if (document.pointerLockElement === canvas) {

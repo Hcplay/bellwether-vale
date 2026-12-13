@@ -6,8 +6,11 @@
   <title>Iron Bastion · Bellwether Vale</title>
   <meta name="description" content="A first-person dark fantasy adventure. Carry the last flame, ring the chapel bells and break the curse of the Citadel.">
   <link rel="license" href="./LICENSE">
-  <link rel="stylesheet" href="./style.css?v=d022931332b2">
-  <script type="module" src="./game.mjs?v=d022931332b2"></script>
+  <link rel="modulepreload" href="./engine.mjs?v=ea18c284baab">
+  <link rel="preload" as="fetch" crossorigin href="./engine.wasm?v=ea18c284baab">
+  <link rel="preload" as="fetch" crossorigin href="./world.bin?v=ea18c284baab">
+  <link rel="stylesheet" href="./style.css?v=ea18c284baab">
+  <script type="module" src="./game.mjs?v=ea18c284baab"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -27,6 +30,7 @@
     <div id="vitals">
       <div class="row"><span id="hp"></span><span id="district"></span></div>
       <progress id="health" max="100" value="100" aria-label="Health"></progress>
+      <progress id="stamina" max="100" value="100" aria-label="Stamina"></progress>
       <progress id="charge" max="100" value="40" aria-label="Bell charge"></progress>
       <div id="inventory"></div>
     </div>
