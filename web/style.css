@@ -494,6 +494,10 @@ progress::-webkit-progress-value {
 progress::-moz-progress-bar {
   background: var(--fill);
 }
+#stamina {
+  height: 6px;
+  --fill: linear-gradient(90deg, #8b6826, #dfba64);
+}
 #charge {
   height: 6px;
   --fill: linear-gradient(90deg, #277e84, #8ce5cc);

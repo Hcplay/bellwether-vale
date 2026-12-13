@@ -144,6 +144,9 @@ KnightStepResult KnightManager::update(float dt,
         if (k.hitFlashTimer > 0.0f) {
             k.hitFlashTimer = std::fmax(0.0f, k.hitFlashTimer - dt);
         }
+        if (k.hitRecoilTimer > 0.0f) {
+            k.hitRecoilTimer = std::fmax(0.0f, k.hitRecoilTimer - dt);
+        }
 
         // Decay knockback smoothly
         const float kbDecay = std::exp(-10.0f * dt);
@@ -319,18 +322,21 @@ KnightStepResult KnightManager::update(float dt,
                 }
 
                 if (k.stateTimer >= cfg_.slashDurationSec) {
-                    const bool canChain = !k.comboFollowup &&
+                    const int maxChain = (k.id == 104 || k.id < 100) ? 2 : 1;
+                    const bool canChain = k.comboCount < maxChain &&
                                           horizDist <= cfg_.attackTriggerRange * 1.45f &&
                                           std::fabs(toPlayer.y) <= 1.4f &&
-                                          (k.id == 104 || k.id % 2 == 1 || k.hp < k.maxHp * 0.65f);
+                                          (k.id == 104 || k.id % 2 == 1 || k.hp < k.maxHp * 0.70f);
                     if (canChain) {
+                        ++k.comboCount;
                         k.comboFollowup = true;
                         k.lungeAttack = false;
                         k.state = KNIGHT_WINDUP;
                         k.stateTimer = 0.0f;
-                        k.stateDuration = 0.28f;
+                        k.stateDuration = 0.27f;
                         k.attackHitChecked = false;
                     } else {
+                        k.comboCount = 0;
                         k.comboFollowup = false;
                         k.lungeAttack = false;
                         k.state = KNIGHT_RECOVER;
@@ -440,8 +446,17 @@ void KnightManager::draw(Renderer& renderer) const {
 
         const SpriteArchetype archetype = (k.id == 104) ? SpriteArchetype::Warden : SpriteArchetype::Knight;
         const float size = (k.id == 104) ? 2.55f : 2.35f;
+        Vec3 drawPos = k.pos;
+        if (k.hitRecoilTimer > 0.0f && k.isAlive()) {
+            const float jolt = std::sin((k.hitRecoilTimer / 0.22f) * kPi) * 0.26f;
+            drawPos += k.hitRecoilDir * jolt;
+            if (anim != SpriteAnim::Stagger && k.hitRecoilTimer > 0.12f) {
+                anim = SpriteAnim::Stagger;
+                animTime = 0.0f;
+            }
+        }
         if (k.isAlive()) renderer.drawShadow(k.pos, k.id == 104 ? 0.78f : 0.68f);
-        renderer.drawSprite(archetype, anim, animTime, k.stateDuration, k.pos, k.yawRad, size, size, tint, false);
+        renderer.drawSprite(archetype, anim, animTime, k.stateDuration, drawPos, k.yawRad, size, size, tint, false);
     }
 }
 
@@ -484,13 +499,15 @@ bool KnightManager::applyHit(size_t index,
 
     k.hp = std::fmax(0.0f, k.hp - finalDmg);
     k.aggroed = true;
-    k.hitFlashTimer = 0.09f;
+    k.hitFlashTimer = 0.11f;
 
     Vec3 kb = knockbackDir;
     kb.y = 0.0f;
     kb = kb.normalized();
-    k.knockbackVel.x += kb.x * knockbackImpulse * kbScale;
-    k.knockbackVel.z += kb.z * knockbackImpulse * kbScale;
+    k.hitRecoilTimer = 0.22f;
+    k.hitRecoilDir = kb;
+    k.knockbackVel.x += kb.x * knockbackImpulse * kbScale * 1.35f;
+    k.knockbackVel.z += kb.z * knockbackImpulse * kbScale * 1.35f;
 
     if (k.hp <= 0.0f) {
         k.state = KNIGHT_DEAD;
@@ -498,9 +515,10 @@ bool KnightManager::applyHit(size_t index,
         k.stateDuration = cfg_.deathCollapseSec;
         k.guarding = false;
         outKilled = true;
-    } else if (k.state == KNIGHT_IDLE || k.state == KNIGHT_RECOVER) {
-        k.state = KNIGHT_CHASE;
+    } else if (k.state == KNIGHT_IDLE || k.state == KNIGHT_RECOVER || (isFinisher && k.state != KNIGHT_STAGGER)) {
+        k.state = KNIGHT_STAGGER;
         k.stateTimer = 0.0f;
+        k.stateDuration = isFinisher ? 0.45f : 0.24f;
     }
     return true;
 }

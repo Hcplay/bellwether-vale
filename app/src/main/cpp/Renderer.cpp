@@ -61,11 +61,7 @@ bool Renderer::init(AAssetManager* assetManager) {
     cacheUniformLocations();
 
     for (const auto& spec : kTextureSpecs) {
-        if (spec.id == TextureId::KnightArmor) {
-            textures_[static_cast<size_t>(spec.id)] = forgeArmor();
-            continue;
-        }
-        if (!spec.assetPath) {
+        if (spec.id == TextureId::KnightArmor || !spec.assetPath) {
             const uint8_t flat[4] = {255, 255, 255, 255};
             textures_[static_cast<size_t>(spec.id)] = TextureLoader::createFromRgba(flat, 1, 1, spec.wrap);
             continue;

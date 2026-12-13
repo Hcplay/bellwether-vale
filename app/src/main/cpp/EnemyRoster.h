@@ -51,6 +51,8 @@ struct EnemyEntity {
     float cooldownTimer = 0.0f;
     float staggerTimer = 0.0f;
     float hitFlashTimer = 0.0f;
+    float hitRecoilTimer = 0.0f;
+    Vec3 hitRecoilDir{0.0f, 0.0f, 0.0f};
     float castTimer = 0.0f;
     float windup = .48f;
     float animTime = 0.0f;

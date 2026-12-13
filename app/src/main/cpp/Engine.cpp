@@ -147,6 +147,7 @@ void Engine::init(AAssetManager* assetManager, const std::string& configJson, ui
     cfg_.player.gravity = cfg_.gravity;
     cfg_.knight.gravity = cfg_.gravity;
     cfg_.knight.stairStepSnapHeight = cfg_.player.stairStepSnapHeight;
+    cfg_.player.unlimitedStamina = false;
     cfg_.player.slash1Damage = 26.0f;
     cfg_.player.slash2Damage = 30.0f;
     cfg_.player.slash3Damage = 44.0f;
@@ -642,6 +643,7 @@ void Engine::resolveKnightStrikes(const KnightStepResult& knightStep) {
         const bool canGuard = player_.isParrying() && player_.facesImpact(strike.attackDir);
         if (canGuard && player_.isPerfectParryWindow()) {
             charge(38);
+            player_.refundStamina(24.0f);
             knights_.triggerParryStagger(strike.knightIndex, -strike.attackDir);
             player_.absorbGuardImpact(0.0f, strike.attackDir, 1.0f, 0.08f);
             player_.addCameraTrauma(cfg_.cameraTraumaOnParry);
@@ -819,6 +821,7 @@ void Engine::stepFixed(float dt) {
         if (projRes.deflectedAny) {
             score_ += 120.0f;
             charge(guard == ProjectileGuard::Timed ? 38 : 18);
+            if (guard == ProjectileGuard::Timed) player_.refundStamina(24.0f);
         }
     }
     if (projRes.playerDamage > 0.0f) {

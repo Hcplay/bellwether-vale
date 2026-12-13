@@ -258,6 +258,7 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
         if (e.type == BOSS_ARCH_WIZARD) res.archWizardDefeated = false;
 
         if (e.hitFlashTimer > 0.0f) e.hitFlashTimer = std::max(0.0f, e.hitFlashTimer - dt);
+        if (e.hitRecoilTimer > 0.0f) e.hitRecoilTimer = std::max(0.0f, e.hitRecoilTimer - dt);
         if (e.cooldownTimer > 0.0f) e.cooldownTimer = std::max(0.0f, e.cooldownTimer - dt);
         if (e.attackAnimTimer > 0.0f) e.attackAnimTimer = std::max(0.0f, e.attackAnimTimer - dt);
         if (e.poiseCooldown > 0.0f) e.poiseCooldown = std::max(0.0f, e.poiseCooldown - dt);
@@ -304,9 +305,13 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
 
         if (!ranged) {
             if (e.castTimer > 0.0f) {
-                // Step forward slightly during melee windup so circling isn't free
-                e.velocity.x = dirXZ.x * 1.4f;
-                e.velocity.z = dirXZ.z * 1.4f;
+                if (e.hitRecoilTimer <= 0.0f) {
+                    e.velocity.x = dirXZ.x * 1.4f;
+                    e.velocity.z = dirXZ.z * 1.4f;
+                } else {
+                    e.velocity.x *= 0.88f;
+                    e.velocity.z *= 0.88f;
+                }
                 e.castTimer = std::max(0.0f, e.castTimer - dt);
                 if (e.castTimer == 0.0f) {
                     e.attackAnimTimer = 0.34f;
@@ -314,7 +319,7 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
                     e.velocity.z = dirXZ.z * 4.5f;
                     if (canSee && distXZ < e.attackRange + 0.35f && std::fabs(toPlayer.y) < 1.6f &&
                         !playerInvulnerable) {
-                        res.playerDamage += 18.0f;
+                        res.playerDamage += 20.0f;
                         res.hitSourcePos = e.position;
                     }
                     if (!e.isVale && !e.comboFollowup && distXZ < e.attackRange + 0.7f && canSee) {
@@ -346,7 +351,8 @@ EnemyRosterStepResult EnemyRoster::update(float dt,
             bool releaseCast = false;
             if (e.castTimer > 0.0f) {
                 e.castTimer = std::max(0.0f, e.castTimer - dt);
-                e.velocity.x = e.velocity.z = 0.0f;
+                if (e.hitRecoilTimer <= 0.0f) e.velocity.x = e.velocity.z = 0.0f;
+                else { e.velocity.x *= 0.88f; e.velocity.z *= 0.88f; }
                 releaseCast = e.castTimer == 0.0f && canSee && distXZ <= e.attackRange + 1.5f;
                 if (e.castTimer == 0.0f && !releaseCast) e.cooldownTimer = 0.45f;
             } else if (attack) {
@@ -501,22 +507,24 @@ bool EnemyRoster::applyPlayerSwordHit(const Vec3& origin,
 
         player.markKnightHitThisSwing(hitKey);
         e.hp -= damage;
-        e.hitFlashTimer = 0.09f;
+        e.hitFlashTimer = 0.11f;
+        e.hitRecoilTimer = 0.22f;
+        e.hitRecoilDir = dir;
         impact = e.position + Vec3{0, e.height * 0.6f, 0};
         const bool isBoss = e.type >= BOSS_BLOOD_WITCH;
-        float kbScale = isBoss ? 0.35f : 0.72f;
+        float kbScale = isBoss ? 0.45f : 0.85f;
         if (!isBoss && (isFinisher || (e.poiseCooldown <= 0.0f && e.castTimer <= 0.0f))) {
-            e.staggerTimer = isFinisher ? 0.42f : 0.28f;
+            e.staggerTimer = isFinisher ? 0.44f : 0.30f;
             e.poiseCooldown = 1.45f;
             if (isFinisher) e.castTimer = 0.0f;
         } else if (isBoss && isFinisher && e.poiseCooldown <= 0.0f) {
-            e.staggerTimer = 0.14f;
+            e.staggerTimer = 0.16f;
             e.poiseCooldown = 2.2f;
         } else {
-            kbScale = 0.25f;
+            kbScale = isBoss ? 0.30f : 0.55f;
         }
-        e.velocity.x = dir.x * 4.8f * kbScale;
-        e.velocity.z = dir.z * 4.8f * kbScale;
+        e.velocity.x = dir.x * 6.8f * kbScale;
+        e.velocity.z = dir.z * 6.8f * kbScale;
         hitAny = true;
         if (e.hp <= 0.0f) {
             e.hp = 0.0f;
@@ -645,8 +653,17 @@ void EnemyRoster::draw(Renderer& renderer, float timeSec) const {
         }
 
         const float size = 2.30f * e.scale;
+        Vec3 drawPos = e.position + Vec3{0.0f, bobY, 0.0f};
+        if (e.alive && e.hitRecoilTimer > 0.0f) {
+            const float jolt = std::sin((e.hitRecoilTimer / 0.22f) * kPi) * 0.28f;
+            drawPos += e.hitRecoilDir * jolt;
+            if (anim != SpriteAnim::Stagger && e.hitRecoilTimer > 0.12f) {
+                anim = SpriteAnim::Stagger;
+                animTime = 0.0f;
+            }
+        }
         renderer.drawSprite(archetype, anim, animTime, animDur,
-                            e.position + Vec3{0.0f, bobY, 0.0f}, e.yaw, size, size, tint, true);
+                            drawPos, e.yaw, size, size, tint, true);
     }
 }
 

@@ -616,6 +616,8 @@ function updateHud(hud, dt, flags) {
   put("range", Math.round(tracking ? Math.hypot(dx, dz) : hud[21]) + " m");
   $("health").max = hud[1];
   $("health").value = hud[0];
+  $("stamina").max = hud[3];
+  $("stamina").value = hud[2];
   put("hp", Math.ceil(hud[0]) + " / " + hud[1]);
   put("district", districts[hud[12]] || "");
   $("charge").value = hud[38];
@@ -726,6 +728,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (paused) return;
+  if (sound.needsGesture()) sound.unlock();
   keys.add(event.code);
   const commands = { Space: 8, KeyQ: 16, KeyH: 32, KeyE: 64, KeyJ: 1, KeyR: 128 };
   if (commands[event.code]) {
@@ -737,6 +740,7 @@ window.addEventListener("keyup", (event) => keys.delete(event.code));
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 canvas.addEventListener("pointerdown", (event) => {
   if (paused) return;
+  if (sound.needsGesture()) sound.unlock();
   event.preventDefault();
   if (event.pointerType === "mouse") {
     if (document.pointerLockElement === canvas) {

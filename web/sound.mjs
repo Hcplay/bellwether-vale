@@ -3,6 +3,7 @@ export class Sound {
     this.clips = new Map();
     this.fallbackScores = new Map();
     this.loops = new Map();
+    this.noiseBuffer = null;
     this.boot = 0;
     this.music = true;
     this.effects = true;
@@ -129,13 +130,46 @@ export class Sound {
 
   ambience(hud, active) {
     const vale = hud[12] >= 7 && hud[12] <= 14;
-    const score = active && this.music ? 0.91 - hud[29] * 0.16 : 0;
+    const score = active && this.music ? 0.56 - hud[29] * 0.12 : 0;
     const fx = active && this.effects ? 1 : 0;
     this.updateScore("score_vale", vale ? score : 0);
     this.updateScore("score_citadel", vale ? 0 : score);
-    this.loop("vale_wind", fx * 0.19);
-    this.loop("vale_fire", fx * hud[30] * 0.72, hud[31]);
-    this.loop("vale_drips", fx * hud[32] * 0.78, hud[33]);
+    this.loop("vale_wind", fx * 0.18);
+    this.loop("vale_fire", fx * hud[30] * 0.65, hud[31]);
+    this.loop("vale_drips", fx * hud[32] * 0.70, hud[33]);
+  }
+
+  getNoise() {
+    const audio = this.context;
+    if (!this.noiseBuffer && audio) {
+      const len = Math.floor(audio.sampleRate * 0.4);
+      const buf = audio.createBuffer(1, len, audio.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      this.noiseBuffer = buf;
+    }
+    return this.noiseBuffer;
+  }
+
+  whoosh(hzStart, hzEnd, length, gain) {
+    const audio = this.context;
+    const buf = this.getNoise();
+    if (!audio || !buf) return;
+    const time = audio.currentTime;
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    const filter = audio.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = 1.6;
+    filter.frequency.setValueAtTime(hzStart, time);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(80, hzEnd), time + length);
+    const level = audio.createGain();
+    level.gain.setValueAtTime(0.0001, time);
+    level.gain.exponentialRampToValueAtTime(gain, time + 0.02);
+    level.gain.exponentialRampToValueAtTime(0.0001, time + length);
+    src.connect(filter).connect(level).connect(audio.destination);
+    src.start(time);
+    src.stop(time + length);
   }
 
   note(hz, length, gain, type = "triangle", end = hz / 2) {
@@ -145,9 +179,9 @@ export class Sound {
     const level = audio.createGain();
     source.type = type;
     source.frequency.setValueAtTime(hz, time);
-    source.frequency.exponentialRampToValueAtTime(end, time + length);
+    source.frequency.exponentialRampToValueAtTime(Math.max(20, end), time + length);
     level.gain.setValueAtTime(0.0001, time);
-    level.gain.exponentialRampToValueAtTime(gain, time + 0.012);
+    level.gain.exponentialRampToValueAtTime(gain, time + 0.01);
     level.gain.exponentialRampToValueAtTime(0.0001, time + length);
     source.connect(level).connect(audio.destination);
     source.start(time);
@@ -157,7 +191,7 @@ export class Sound {
   play(name, gain, pitch = 1) {
     const audio = this.context;
     const clip = this.clips.get(name);
-    if (!clip) return;
+    if (!clip) return false;
     const source = audio.createBufferSource();
     const volume = audio.createGain();
     source.buffer = clip;
@@ -165,21 +199,54 @@ export class Sound {
     volume.gain.value = gain;
     source.connect(volume).connect(audio.destination);
     source.start();
+    return true;
   }
 
   events(flags) {
     if (this.context?.state !== "running" || !this.effects) return;
+    if (flags & (1 << 0)) {
+      this.whoosh(1600, 320, 0.14, 0.42);
+      this.note(260, 0.11, 0.16, "triangle", 110);
+    }
+    if (flags & (1 << 1)) {
+      this.whoosh(950, 220, 0.12, 0.52);
+      this.note(145, 0.15, 0.44, "sawtooth", 48);
+      this.note(520, 0.07, 0.18, "square", 180);
+    }
+    if (flags & (1 << 3)) {
+      this.whoosh(650, 140, 0.18, 0.55);
+      this.note(110, 0.22, 0.48, "sawtooth", 38);
+    }
+    if (flags & (1 << 4)) {
+      this.whoosh(520, 110, 0.26, 0.42);
+      this.note(160, 0.34, 0.36, "triangle", 44);
+    }
+    if (flags & (1 << 7)) {
+      this.whoosh(1100, 380, 0.13, 0.38);
+    }
+    if (flags & (1 << 10)) {
+      this.note(310, 0.30, 0.24, "sawtooth", 620);
+      this.note(465, 0.28, 0.16, "triangle", 740);
+    }
+    if (flags & (1 << 15)) {
+      this.note(980, 0.26, 0.24, "sine", 1470);
+      this.note(1480, 0.22, 0.18, "triangle", 1960);
+    }
+    if (flags & (1 << 16)) {
+      this.note(740, 0.22, 0.24, "triangle", 1180);
+    }
     if (flags & (1 << 22)) {
-      this.play("vale_bell_3", 0.53, 0.79);
-      this.note(196, 1.1, 0.09, "sine", 195);
-      this.note(294, 0.82, 0.065, "sine", 294);
+      this.play("vale_bell_3", 0.65, 0.79);
+      this.note(196, 1.1, 0.16, "sine", 195);
+      this.note(294, 0.82, 0.12, "sine", 294);
     }
-    if (flags & (1 << 23)) this.note(525, 0.37, 0.047, "sine", 785);
+    if (flags & (1 << 23)) this.note(525, 0.37, 0.14, "sine", 785);
     if (flags & (1 << 24)) {
-      this.play("vale_bell_1", 0.43, 0.54);
-      this.note(135, 0.92, 0.105, "triangle", 39);
+      this.play("vale_bell_1", 0.58, 0.54);
+      this.note(135, 0.92, 0.20, "triangle", 39);
     }
-    if (flags & (1 << 25)) this.play("vale_bell_2", 0.3, 1.12);
+    if (flags & (1 << 25)) this.play("vale_bell_2", 0.48, 1.12);
+
     const maps = {
       2: "vale_clank",
       12: "vale_bell_1",
@@ -191,25 +258,22 @@ export class Sound {
     };
     const steps = { 5: ["earth", 6], 6: ["stone", 6], 18: ["stone", 6], 19: ["water", 2], 21: ["wood", 3] };
     const notes = {
-      0: [185, 0.13, 0.11],
-      1: [92, 0.16, 0.16],
-      3: [80, 0.22, 0.2],
-      4: [138, 0.3, 0.16],
-      7: [80, 0.1, 0.11],
-      8: [330, 0.28, 0.1, "sine", 630],
-      9: [420, 0.45, 0.11, "sine", 660],
-      10: [280, 0.32, 0.13, "sawtooth", 490],
-      11: [140, 0.1, 0.06],
-      20: [520, 0.36, 0.11, "sine", 790],
+      8: [330, 0.28, 0.22, "sine", 630],
+      9: [420, 0.45, 0.24, "sine", 660],
+      11: [140, 0.10, 0.16],
+      20: [520, 0.36, 0.22, "sine", 790],
     };
     for (let bit = 0; bit <= 21; bit++) {
       if (!(flags & (1 << bit))) continue;
-      if (maps[bit]) this.play(maps[bit], 0.72, bit === 15 ? 1.09 : 1);
-      else if (steps[bit]) {
+      if (maps[bit]) {
+        if (!this.play(maps[bit], 0.85, bit === 15 ? 1.09 : 1)) {
+          this.note(680, 0.18, 0.26, "triangle", 320);
+        }
+      } else if (steps[bit]) {
         const [surface, count] = steps[bit];
         this.play(
           `boots/${surface}_${1 + (this.boot++ % count)}`,
-          bit === 6 ? 0.22 : 0.43,
+          bit === 6 ? 0.32 : 0.52,
           bit === 6 ? 0.88 : 0.98 + Math.random() * 0.06,
         );
       } else if (notes[bit]) this.note(...notes[bit]);

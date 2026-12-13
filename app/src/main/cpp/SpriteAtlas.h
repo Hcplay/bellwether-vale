@@ -59,7 +59,7 @@ public:
     void destroy();
 
     bool isBuilt() const { return built_; }
-    GLuint getTexture(SpriteArchetype type) const;
+    GLuint getTexture(SpriteArchetype type);
     const GpuMesh& getQuadMesh() const { return quadMesh_; }
 
     // Compute (u0, v0, u1, v1) UV rectangle for a specific frame & view angle,

@@ -17,7 +17,7 @@ struct PlayerConfig {
     float capsuleRadius = 0.42f;
     float capsuleHeight = 1.85f;
     float maxHp = 100.0f;
-    bool unlimitedStamina = true;
+    bool unlimitedStamina = false;
     float walkSpeed = 4.8f;
     float sprintSpeed = 7.6f;
     float strafeMultiplier = 0.92f;
@@ -82,6 +82,7 @@ public:
     void increaseMaxHp(float bonus);
     bool isInvulnerable() const { return dodgeTimer_ > 0.0f; }
     void absorbGuardImpact(float chip, const Vec3& pushDir, float pushSpeed, float recovery);
+    void refundStamina(float amount) { stamina_ = std::min(100.0f, stamina_ + amount); }
     void showGuardImpact() { parryImpactTimer_ = 0.21f; }
     void addCameraTrauma(float trauma);
 
@@ -131,6 +132,7 @@ private:
 
     float hp_ = 100.0f;
     float stamina_ = 100.0f;
+    float staminaRegenDelay_ = 0.0f;
 
     float bobPhase_ = 0.0f;
     float bobWeight_ = 0.0f;

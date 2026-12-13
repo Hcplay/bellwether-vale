@@ -43,6 +43,7 @@ void PlayerController::reset() {
 
     hp_ = cfg_.maxHp;
     stamina_ = 100.0f;
+    staminaRegenDelay_ = 0.0f;
 
     jumpBuffer_ = 0;
     bobPhase_ = 0.0f;
@@ -267,12 +268,16 @@ PlayerStepResult PlayerController::update(float dt,
     if (dodgeCooldown_ > 0.0f) dodgeCooldown_ = std::max(0.0f, dodgeCooldown_ - dt);
 
     Vec3 wishDir = right * inX + fwd * inY;
-    if (input.dodgePressed && dodgeCooldown_ <= 0.0f) {
+    if (input.dodgePressed && dodgeCooldown_ <= 0.0f && (cfg_.unlimitedStamina || stamina_ >= 18.0f)) {
         Vec3 dodgeDir = (wishDir.lengthSq() > 0.01f) ? wishDir.normalized() : fwd;
         vel_.x = dodgeDir.x * 13.5f;
         vel_.z = dodgeDir.z * 13.5f;
         dodgeTimer_ = 0.30f;
         dodgeCooldown_ = 0.65f;
+        if (!cfg_.unlimitedStamina) {
+            stamina_ = std::max(0.0f, stamina_ - 22.0f);
+            staminaRegenDelay_ = 0.40f;
+        }
         out.audioFlags |= AUDIO_DODGE_WHOOSH;
     }
     const Vec3 wishVel = wishDir * maxSpeed;
@@ -338,9 +343,16 @@ PlayerStepResult PlayerController::update(float dt,
         footstepTimer_ = cfg_.footstepIntervalSec * 0.65f;
     }
 
-    // 5. Parry & 3-Hit Sword Combo state machine
+    // 5. Parry, Stamina & 3-Hit Sword Combo state machine
     if (cfg_.unlimitedStamina) {
         stamina_ = 100.0f;
+    } else {
+        if (staminaRegenDelay_ > 0.0f) {
+            staminaRegenDelay_ = std::max(0.0f, staminaRegenDelay_ - dt);
+        } else if (comboStep_ == COMBO_IDLE) {
+            const float regen = parryHeld_ ? 12.0f : 30.0f;
+            stamina_ = std::min(100.0f, stamina_ + regen * dt);
+        }
     }
 
     attackBuffer_ = input.attackPressed ? 0.16f : std::max(0.0f, attackBuffer_ - dt);
@@ -363,13 +375,19 @@ PlayerStepResult PlayerController::update(float dt,
                 lastFinishedStep_ = COMBO_IDLE;
             }
         }
-        if (attackBuffer_ > 0 && swordReady() && guardReady() && dodgeTimer_ <= 0.0f) {
+        if (attackBuffer_ > 0 && swordReady() && guardReady() && dodgeTimer_ <= 0.0f &&
+            (cfg_.unlimitedStamina || stamina_ >= 14.0f)) {
             parryHeld_ = false;
             parryBlend_ = 0.0f;
             ComboStep nextStep = COMBO_SLASH_1;
             if (comboResetTimer_ > 0.0f) {
                 if (lastFinishedStep_ == COMBO_SLASH_1) nextStep = COMBO_SLASH_2;
                 else if (lastFinishedStep_ == COMBO_SLASH_2) nextStep = COMBO_SLASH_3;
+            }
+            if (!cfg_.unlimitedStamina) {
+                const float cost = (nextStep == COMBO_SLASH_3) ? 24.0f : (nextStep == COMBO_SLASH_2 ? 18.0f : 16.0f);
+                stamina_ = std::max(0.0f, stamina_ - cost);
+                staminaRegenDelay_ = 0.42f;
             }
             startSlash(nextStep);
             out.audioFlags |= AUDIO_SWORD_SWING;
@@ -380,7 +398,8 @@ PlayerStepResult PlayerController::update(float dt,
         const float norm = clampf(slashTimer_ / std::fmax(dur, 1e-4f), 0.0f, 1.0f);
 
         if (attackBuffer_ > 0 && norm >= 0.48f && comboStep_ != COMBO_SLASH_3 &&
-            !hitIdsThisSwing_.empty() && !input.parryHeld && dodgeTimer_ <= 0.0f) {
+            !hitIdsThisSwing_.empty() && !input.parryHeld && dodgeTimer_ <= 0.0f &&
+            (cfg_.unlimitedStamina || stamina_ >= 14.0f)) {
             bufferedNextAttack_ = true;
             attackBuffer_ = 0;
         }
@@ -417,10 +436,15 @@ PlayerStepResult PlayerController::update(float dt,
             comboResetTimer_ = connected ? cfg_.comboWindowSec : 0.0f;
             swordRecovery_ = finished == COMBO_SLASH_3 ? 0.44f : (connected ? 0.14f : 0.32f);
 
-            if (bufferedNextAttack_ && dodgeTimer_ <= 0.0f && !input.parryHeld) {
+            if (bufferedNextAttack_ && dodgeTimer_ <= 0.0f && !input.parryHeld &&
+                (cfg_.unlimitedStamina || stamina_ >= 14.0f)) {
                 swordRecovery_ = 0.0f;
                 bufferedNextAttack_ = false;
                 ComboStep next = (finished == COMBO_SLASH_1) ? COMBO_SLASH_2 : COMBO_SLASH_3;
+                if (!cfg_.unlimitedStamina) {
+                    stamina_ = std::max(0.0f, stamina_ - (next == COMBO_SLASH_3 ? 24.0f : 18.0f));
+                    staminaRegenDelay_ = 0.42f;
+                }
                 startSlash(next);
                 out.audioFlags |= AUDIO_SWORD_SWING;
             }
@@ -495,6 +519,11 @@ bool PlayerController::facesImpact(const Vec3& pushDir) const {
 void PlayerController::absorbGuardImpact(float chip, const Vec3& pushDir,
                                           float pushSpeed, float recovery) {
     applyDamage(chip, pushDir, pushSpeed);
+    if (!cfg_.unlimitedStamina) {
+        stamina_ = std::max(0.0f, stamina_ - 14.0f);
+        staminaRegenDelay_ = 0.45f;
+        if (stamina_ <= 0.0f) recovery = std::max(recovery, 0.45f);
+    }
     vel_.x = 0.0f;
     vel_.z = 0.0f;
     parryHeld_ = false;

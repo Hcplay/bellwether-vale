@@ -21,10 +21,10 @@ struct KnightConfig {
     float radius = 0.48f;
     float height = 1.92f;
     float aggroRange = 32.0f;
-    float chaseSpeed = 5.75f;
-    float strafeSpeed = 3.05f;
-    float attackTriggerRange = 2.40f;
-    float attackHitReach = 2.60f;
+    float chaseSpeed = 6.10f;
+    float strafeSpeed = 3.20f;
+    float attackTriggerRange = 2.55f;
+    float attackHitReach = 2.75f;
     float windupDurationSec = 0.38f;
     float slashDurationSec = 0.22f;
     float recoverDurationSec = 0.38f;
@@ -59,7 +59,10 @@ struct KnightEntity {
     float strafeSign = 1.0f;
     float strafeTimer = 0.0f;
     float hitFlashTimer = 0.0f;
+    float hitRecoilTimer = 0.0f;
+    Vec3 hitRecoilDir{0.0f, 0.0f, 0.0f};
     bool attackHitChecked = false;
+    int comboCount = 0;
     bool comboFollowup = false;
     bool guarding = false;
     bool lungeAttack = false;

@@ -67,7 +67,7 @@ def offline(output):
     for name, mime in (("cinzel.woff2", "font/woff2"), ("vale.webp", "image/webp")):
         css = re.sub(re.escape("./" + name) + r"(?:\?v=\w+)?", "data:" + mime + ";base64," + encoded(name), css)
     html = re.sub(r'<link rel="stylesheet".*?>', lambda _: "<style>" + css + "</style>", html)
-    html = re.sub(r'<link rel="(?:preload|license)".*?>', "", html)
+    html = re.sub(r'<link rel="(?:preload|modulepreload|license)".*?>', "", html)
     for name in ("CREDITS.txt", "LICENSE", "Cinzel-OFL.txt"):
         html = html.replace(f'href="./{name}"', f'download="{name}" href="data:text/plain;base64,{encoded(name)}"')
     inline = {name: encoded(name) for name in ("engine.mjs", "engine.wasm", "world.bin")}

@@ -401,17 +401,18 @@ public:
 
                 if (px.mat >= MAT_COUNT) continue;
                 const bool emissive = (px.flags & FLAG_EMISSIVE) != 0;
-                const Vec3 n = Vec3{px.nx, px.ny, px.nz}.normalized();
                 float shade = 0.55f;
                 if (emissive) {
-                    shade = 0.52f + 0.48f * clampf(n.z, 0.0f, 1.0f);
+                    shade = 0.52f + 0.48f * clampf(px.nz, 0.0f, 1.0f);
                 } else {
-                    const float ndotl = Vec3::dot(n, lightDir);
+                    const float ndotl = px.nx * lightDir.x + px.ny * lightDir.y + px.nz * lightDir.z;
                     const float wrap = clampf(ndotl * 0.56f + 0.48f, 0.0f, 1.0f);
                     float spec = 0.0f;
                     if (px.mat == MAT_STEEL || px.mat == MAT_BLADE_STEEL || px.mat == MAT_BRASS) {
-                        const float ndoth = std::max(0.0f, Vec3::dot(n, halfVec));
-                        spec = std::pow(ndoth, 11.0f) * 0.46f;
+                        const float ndoth = std::max(0.0f, px.nx * halfVec.x + px.ny * halfVec.y + px.nz * halfVec.z);
+                        const float h2 = ndoth * ndoth;
+                        const float h4 = h2 * h2;
+                        spec = (h4 * h4 * h2) * 0.46f;
                     }
                     float crease = 0.0f;
                     if (y > 0 && buf_[(y - 1) * kCell + x].depth - px.depth > 1.15f) crease += 0.30f;
@@ -1079,12 +1080,7 @@ void SpriteAtlas::generateSheetPixels(SpriteArchetype type, std::vector<uint8_t>
 
 void SpriteAtlas::build() {
     destroy();
-    std::vector<uint8_t> pixels;
-    for (size_t i = 0; i < static_cast<size_t>(SpriteArchetype::Count); ++i) {
-        generateSheetPixels(static_cast<SpriteArchetype>(i), pixels);
-        sheets_[i] = TextureLoader::createFromRgba(pixels.data(), kSheetW, kSheetH, TextureWrap::ClampToEdge);
-    }
-
+    // Sheets are generated lazily on first draw so startup on low-end devices is instant.
     MeshData q;
     MeshBuilder::addQuad(q,
                          {-0.5f, 0.0f, 0.0f},
@@ -1108,9 +1104,14 @@ void SpriteAtlas::destroy() {
     built_ = false;
 }
 
-GLuint SpriteAtlas::getTexture(SpriteArchetype type) const {
+GLuint SpriteAtlas::getTexture(SpriteArchetype type) {
     const size_t idx = static_cast<size_t>(type);
     if (idx >= sheets_.size()) return 0;
+    if (sheets_[idx].id == 0) {
+        std::vector<uint8_t> pixels;
+        generateSheetPixels(type, pixels);
+        sheets_[idx] = TextureLoader::createFromRgba(pixels.data(), kSheetW, kSheetH, TextureWrap::ClampToEdge);
+    }
     return sheets_[idx].id;
 }
 
