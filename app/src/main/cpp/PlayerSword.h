@@ -40,15 +40,15 @@ struct PlayerConfig {
     float slash3DurationSec = 0.34f;
     float activeStartNorm = 0.25f;
     float activeEndNorm = 0.72f;
-    float slash1Damage = 34.0f;
-    float slash2Damage = 36.0f;
-    float slash3Damage = 50.0f;
-    float attackRange = 2.75f;
-    float attackHalfAngleDeg = 50.0f;
-    float knockbackImpulse = 4.4f;
-    float finisherKnockbackImpulse = 7.0f;
-    float perfectParryWindowSec = 0.26f;
-    float blockDamageReduction = 0.65f;
+    float slash1Damage = 26.0f;
+    float slash2Damage = 30.0f;
+    float slash3Damage = 44.0f;
+    float attackRange = 2.50f;
+    float attackHalfAngleDeg = 42.0f;
+    float knockbackImpulse = 4.2f;
+    float finisherKnockbackImpulse = 6.8f;
+    float perfectParryWindowSec = 0.19f;
+    float blockDamageReduction = 0.56f;
 };
 
 struct PlayerStepResult {

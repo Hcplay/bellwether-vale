@@ -147,6 +147,13 @@ void Engine::init(AAssetManager* assetManager, const std::string& configJson, ui
     cfg_.player.gravity = cfg_.gravity;
     cfg_.knight.gravity = cfg_.gravity;
     cfg_.knight.stairStepSnapHeight = cfg_.player.stairStepSnapHeight;
+    cfg_.player.slash1Damage = 26.0f;
+    cfg_.player.slash2Damage = 30.0f;
+    cfg_.player.slash3Damage = 44.0f;
+    cfg_.player.attackRange = 2.50f;
+    cfg_.player.attackHalfAngleDeg = 42.0f;
+    cfg_.player.perfectParryWindowSec = 0.19f;
+    cfg_.player.blockDamageReduction = 0.56f;
 
     vows_ = 0;
     vale_.restore(campaignSave);
@@ -246,7 +253,6 @@ void Engine::parseConfigJson(const std::string& json) {
 
 void Engine::onSurfaceCreated() {
     player_.destroyMesh();
-    knightModel_.destroy();
     enemyRoster_.destroyMeshes();
     projectiles_.destroyMeshes();
     castleLevel_.destroy();
@@ -264,7 +270,6 @@ void Engine::onSurfaceCreated() {
                             cfg_.vertexSnapEnabled ? 0.22f : 0.0f);
 
     buildCurrentLevel();
-    knightModel_.build();
     enemyRoster_.buildMeshes(assetManager_);
     projectiles_.buildMeshes();
     player_.buildMesh();
@@ -470,9 +475,9 @@ void Engine::resetCurrentChapter() {
                                                     : ValeQuest::kSpawn;
         playerConfig.spawnPos.y = ValeLevel::height(playerConfig.spawnPos.x, playerConfig.spawnPos.z);
         playerConfig.spawnYawRad = 0.0f;
-        knightConfig.aggroRange = 9.5f;
-        knightConfig.maxHp = 86.0f;
-        knightConfig.attackDamage = 16.0f;
+        knightConfig.aggroRange = 10.5f;
+        knightConfig.maxHp = 115.0f;
+        knightConfig.attackDamage = 20.0f;
         knightConfig.spawns = {{101, ValeQuest::kWatchKnight, 0}, {102, {22, 0, -34}, kPi},
                                {103, {-19, 0, -51}, kPi}, {105, {-69, 0, -23}, 0},
                                {106, {78, 0, -58}, kPi}, {107, {-58, 0, -101}, 0}};
@@ -481,6 +486,9 @@ void Engine::resetCurrentChapter() {
             spawn.pos.y = ValeLevel::height(spawn.pos.x, spawn.pos.z);
         }
         physics_.setMovableWall(ValeLevel::shortcutCollider(), !vale_.shortcutOpen());
+    } else {
+        knightConfig.maxHp = std::max(knightConfig.maxHp, 165.0f);
+        knightConfig.attackDamage = std::max(knightConfig.attackDamage, 26.0f);
     }
     player_.configure(playerConfig);
     lastSafeFooting_ = playerConfig.spawnPos;
@@ -530,7 +538,6 @@ void Engine::shutdown() {
     if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
     #endif
         player_.destroyMesh();
-        knightModel_.destroy();
         enemyRoster_.destroyMeshes();
         projectiles_.destroyMeshes();
         castleLevel_.destroy();
@@ -581,7 +588,8 @@ void Engine::resolvePlayerAttack(const PlayerStepResult& playerStep) {
                               dir,
                               playerStep.attackKnockback,
                               killed,
-                              riposte)) {
+                              riposte,
+                              playerStep.isFinisher)) {
             player_.addCameraTrauma(cfg_.cameraTraumaOnHit);
             hitstopTimer_ = std::fmax(hitstopTimer_, cfg_.hitstopSec);
 
@@ -609,7 +617,7 @@ void Engine::resolvePlayerAttack(const PlayerStepResult& playerStep) {
     // Also hit outer-realm enemies & bosses with the same crisp sword arc (once per swing)
     int enemyKills = 0;
     if (enemyRoster_.applyPlayerSwordHit(
-            pPos, fwd, pCfg.attackRange + 0.35f, minDot, playerStep.attackDamage, player_, physics_, enemyKills, impactOrigin_)) {
+            pPos, fwd, pCfg.attackRange + 0.35f, minDot, playerStep.attackDamage, player_, physics_, enemyKills, impactOrigin_, playerStep.isFinisher)) {
         charge(15);
         impactAge_=0;
         impactParry_=false;
@@ -1087,8 +1095,9 @@ void Engine::renderFrame() {
             at.y=physics_.sampleFloorHeight(at.x,at.z,.2f,at.y+1);
             const Vec3 delta=player_.getPosition()-at;
             const float yaw=std::atan2(-delta.x,-delta.z);
-            knightModel_.draw(renderer_,at,yaw,knightModel_.evaluatePose(KNIGHT_IDLE,worldTimeSec_,1,0),
-                {.64f,1.31f,1.48f,1});
+            renderer_.drawShadow(at, 0.64f);
+            renderer_.drawSprite(SpriteArchetype::Pilgrim, SpriteAnim::Idle, worldTimeSec_, 1.0f,
+                                 at, yaw, 2.30f, 2.30f, {0.95f, 0.95f, 0.92f, 1.0f}, false);
             renderer_.drawHalo(at+Vec3{0,2.16f,0},.28f,npc.spoken ? Vec4{.3f,.8f,.7f,1}:Vec4{1,.82f,.39f,1},worldTimeSec_);
         }
         for (const auto& relic:missions_.getHiddenRelics()) {
@@ -1105,13 +1114,16 @@ void Engine::renderFrame() {
         const Vec3 toward = player_.getPosition()-at;
         const float yaw = std::atan2(-toward.x,-toward.z);
         const float hover = showingVale() ? 0 : .25f+.10f*std::sin(worldTimeSec_*2);
-        knightModel_.draw(renderer_, at+Vec3{0,hover,0}, yaw,
-            knightModel_.evaluatePose(KNIGHT_IDLE,worldTimeSec_,1,0),
-            showingVale() ? Vec4{1.2f,1.2f,.74f,1} : Vec4{.68f,1.43f,1.88f,1});
+        renderer_.drawShadow(at, 0.64f);
+        renderer_.drawSprite(showingVale() ? SpriteArchetype::Pilgrim : SpriteArchetype::Spirit,
+                             SpriteAnim::Idle, worldTimeSec_, 1.0f,
+                             at + Vec3{0, hover, 0}, yaw, 2.30f, 2.30f,
+                             showingVale() ? Vec4{1.0f, 0.98f, 0.90f, 1.0f} : Vec4{0.85f, 0.98f, 1.0f, 1.0f},
+                             false, showingVale() ? 0.0f : 0.35f);
         renderer_.drawHalo(at+Vec3{0,.13f,0},1.2f,{.30f,1,.87f,1},worldTimeSec_);
         renderer_.drawHalo(at+Vec3{0,2.16f+hover,0},.30f,{.30f,1,.87f,1},worldTimeSec_);
     }
-    knights_.draw(renderer_, knightModel_);
+    knights_.draw(renderer_);
     enemyRoster_.draw(renderer_, worldTimeSec_);
     projectiles_.draw(renderer_, worldTimeSec_);
 

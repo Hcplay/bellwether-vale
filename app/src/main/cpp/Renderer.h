@@ -8,6 +8,7 @@
 #include "GameTypes.h"
 #include "MeshBuilder.h"
 #include "Shader.h"
+#include "SpriteAtlas.h"
 #include "TextureLoader.h"
 
 namespace psx {
@@ -45,6 +46,8 @@ struct RenderBatch {
     bool doubleSided = false;
     float emission = 0.0f;
     Vec2 textureScroll{};
+    bool spriteMode = false;
+    Vec4 spriteUvRect = {0.0f, 0.0f, 1.0f, 1.0f};
 };
 
 struct RenderFrameParams {
@@ -100,6 +103,17 @@ public:
     void drawShadow(Vec3 position, float radius);
     void drawSparks(Vec3 origin, float age, bool gold);
     void drawWorldBatch(const RenderBatch& batch);
+    void drawSprite(SpriteArchetype type,
+                    SpriteAnim anim,
+                    float animTimeSec,
+                    float animDurationSec,
+                    const Vec3& worldPos,
+                    float entityYawRad,
+                    float width,
+                    float height,
+                    const Vec4& tint = {1.0f, 1.0f, 1.0f, 1.0f},
+                    bool forwardIsPosZ = false,
+                    float emission = 0.0f);
     void beginFirstPersonPass();
     void drawFirstPersonBatch(const RenderBatch& batch);
     void endFrameAndBlit();
@@ -153,6 +167,7 @@ private:
     GpuMesh skyDome_;
     GpuMesh fullscreenQuad_;
     GpuMesh sparkMesh_, halo_, shadow_;
+    SpriteAtlas spriteAtlas_;
 
     std::array<Texture2D, static_cast<size_t>(TextureId::Count)> textures_{};
 
@@ -184,6 +199,8 @@ private:
         GLint textureScroll = -1;
         GLint worldTime = -1;
         GLint lightAt = -1;
+        GLint spriteMode = -1;
+        GLint spriteUvRect = -1;
     } worldU_;
 
     struct SkyUniforms {

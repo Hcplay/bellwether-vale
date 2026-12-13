@@ -9,7 +9,6 @@
 #include "EnemyRoster.h"
 #include "GameTypes.h"
 #include "KnightAI.h"
-#include "KnightModel.h"
 #include "MissionSystem.h"
 #include "PhysicsWorld.h"
 #include "PlayerSword.h"
@@ -73,7 +72,7 @@ public:
     static constexpr int kResumeSize = 16;
     void setRoute(unsigned seed) { vale_.setRoute(seed); }
     void setComfort(int difficulty, bool reducedMotion) {
-        player_.setDamageScale(difficulty==0 ? .48f : difficulty==2 ? 1.42f : 1.f);
+        player_.setDamageScale(difficulty==0 ? .55f : difficulty==2 ? 1.45f : 1.f);
         reducedMotion_ = reducedMotion;
         player_.setMotion(reducedMotion ? 0 : 1);
     }
@@ -105,7 +104,6 @@ private:
     CastleLevel castleLevel_;
     ValeLevel valeLevel_;
     ValeQuest vale_;
-    KnightModel knightModel_;
     KnightManager knights_;
     EnemyRoster enemyRoster_;
     ProjectileSystem projectiles_;

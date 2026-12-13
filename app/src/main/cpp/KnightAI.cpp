@@ -37,8 +37,9 @@ void KnightManager::reset() {
         k.id = sp.id;
         k.pos = sp.pos;
         k.yawRad = sp.yawRad;
-        k.hp = cfg_.maxHp;
-        k.maxHp = cfg_.maxHp;
+        // Road Warden (id 104) is a Vale mini-boss with higher poise & health
+        k.maxHp = (sp.id == 104) ? std::max(cfg_.maxHp * 1.9f, 220.0f) : cfg_.maxHp;
+        k.hp = k.maxHp;
         k.grounded = true;
         k.aggroed = false;
         k.state = KNIGHT_IDLE;
@@ -46,6 +47,9 @@ void KnightManager::reset() {
         k.stateDuration = 1.0f;
         k.runPhaseRad = static_cast<float>(i) * 1.4f;
         k.strafeSign = (i % 2 == 0) ? 1.0f : -1.0f;
+        k.comboFollowup = false;
+        k.guarding = false;
+        k.lungeAttack = false;
         knights_.push_back(k);
     }
 }
@@ -218,11 +222,13 @@ KnightStepResult KnightManager::update(float dt,
                 }
 
                 const bool inReach = horizDist <= cfg_.attackTriggerRange && std::fabs(toPlayer.y) <= 1.35f;
-                const bool clear = inReach &&
+                const bool inLungeRange = horizDist > cfg_.attackTriggerRange && horizDist <= cfg_.attackTriggerRange + 1.85f &&
+                                          std::fabs(toPlayer.y) <= 1.35f;
+                const bool clear = (inReach || inLungeRange) &&
                     physics.hasLineOfSightXZ(k.pos, playerPos, std::min(k.pos.y, playerPos.y) + 0.45f);
                 const EnemyTactics tactics = inferEnemyTactics(horizDist / cfg_.attackTriggerRange,
                                                                clear, false, inReach, playerExposed);
-                const float approach = std::max(0.42f, tactics.advance);
+                const float approach = std::max(0.55f, tactics.advance);
                 desiredHorizVel.x += dir.x * cfg_.chaseSpeed * approach;
                 desiredHorizVel.z += dir.z * cfg_.chaseSpeed * approach;
 
@@ -237,11 +243,15 @@ KnightStepResult KnightManager::update(float dt,
                 }
                 k.prevFootSin = curSin;
 
-                // Enter telegraphed overhead cleave when within strike range & same vertical band
-                if (clear && tactics.attack >= 0.50f) {
+                // Enter telegraphed cleave or closing lunge cleave
+                if (clear && ((inReach && tactics.attack >= 0.42f) ||
+                              (inLungeRange && k.stateTimer > 0.75f && (playerExposed || k.id == 104 || k.id % 2 == 0)))) {
                     k.state = KNIGHT_WINDUP;
                     k.stateTimer = 0.0f;
-                    k.stateDuration = k.id == 104 ? .61f : (k.id % 2 ? .49f : .4f);
+                    k.lungeAttack = inLungeRange;
+                    k.comboFollowup = false;
+                    k.guarding = false;
+                    k.stateDuration = inLungeRange ? 0.46f : (k.id == 104 ? 0.46f : cfg_.windupDurationSec);
                     k.attackHitChecked = false;
                 }
                 break;
@@ -255,7 +265,8 @@ KnightStepResult KnightManager::update(float dt,
                 k.runPhaseRad += cfg_.animSpeedRun * 0.72f * dt;
 
                 k.strafeTimer -= dt;
-                if (k.strafeTimer <= 0.0f || horizDist > cfg_.attackTriggerRange * 1.4f) {
+                if (k.strafeTimer <= 0.0f || horizDist > cfg_.attackTriggerRange * 1.45f) {
+                    k.guarding = false;
                     k.state = KNIGHT_CHASE;
                     k.stateTimer = 0.0f;
                 }
@@ -263,13 +274,12 @@ KnightStepResult KnightManager::update(float dt,
             }
 
             case KNIGHT_WINDUP: {
-                // Track player slowly during early windup, lock angle late in windup for fairness
-                if (k.stateTimer < k.stateDuration * 0.65f) {
-                    k.yawRad = moveTowardsAngle(k.yawRad, targetYawToPlayer, 5.5f * dt);
+                // Track player during most of windup so player must time dodges/parries
+                if (k.stateTimer < k.stateDuration * 0.75f) {
+                    k.yawRad = moveTowardsAngle(k.yawRad, targetYawToPlayer, 6.4f * dt);
                 }
-                // Slight forward creep while raising sword overhead
                 const Vec3 fwd = forwardFromYaw(k.yawRad);
-                desiredHorizVel = fwd * 1.25f;
+                desiredHorizVel = fwd * (k.lungeAttack ? 2.1f : 1.35f);
 
                 if (k.stateTimer >= k.stateDuration) {
                     k.state = KNIGHT_SLASH;
@@ -287,9 +297,10 @@ KnightStepResult KnightManager::update(float dt,
                 const float norm = clampf(k.stateTimer / std::fmax(cfg_.slashDurationSec, 1e-4f), 0.0f, 1.0f);
                 const Vec3 fwd = forwardFromYaw(k.yawRad);
                 // Lunging step during strike
-                desiredHorizVel = fwd * (norm < 0.65f ? 3.8f : 0.6f);
+                const float lungeSpeed = k.lungeAttack ? 6.4f : 4.8f;
+                desiredHorizVel = fwd * (norm < 0.65f ? lungeSpeed : 0.8f);
 
-                if (!k.attackHitChecked && norm >= 0.25f && norm <= 0.70f) {
+                if (!k.attackHitChecked && norm >= 0.25f && norm <= 0.72f) {
                     k.attackHitChecked = true;
                     const float dy = std::fabs(toPlayer.y);
                     if (horizDist <= cfg_.attackHitReach && dy <= 1.45f) {
@@ -300,7 +311,7 @@ KnightStepResult KnightManager::update(float dt,
                                 std::min(k.pos.y,playerPos.y)+.55f)) {
                             KnightStrikeEvent ev;
                             ev.knightIndex = i;
-                            ev.damage = cfg_.attackDamage;
+                            ev.damage = cfg_.attackDamage * (k.id == 104 ? 1.25f : 1.0f);
                             ev.attackDir = dirToP;
                             res.strikes.push_back(ev);
                         }
@@ -308,18 +319,34 @@ KnightStepResult KnightManager::update(float dt,
                 }
 
                 if (k.stateTimer >= cfg_.slashDurationSec) {
-                    k.state = KNIGHT_RECOVER;
-                    k.stateTimer = 0.0f;
-                    k.stateDuration = cfg_.recoverDurationSec;
+                    const bool canChain = !k.comboFollowup &&
+                                          horizDist <= cfg_.attackTriggerRange * 1.45f &&
+                                          std::fabs(toPlayer.y) <= 1.4f &&
+                                          (k.id == 104 || k.id % 2 == 1 || k.hp < k.maxHp * 0.65f);
+                    if (canChain) {
+                        k.comboFollowup = true;
+                        k.lungeAttack = false;
+                        k.state = KNIGHT_WINDUP;
+                        k.stateTimer = 0.0f;
+                        k.stateDuration = 0.28f;
+                        k.attackHitChecked = false;
+                    } else {
+                        k.comboFollowup = false;
+                        k.lungeAttack = false;
+                        k.state = KNIGHT_RECOVER;
+                        k.stateTimer = 0.0f;
+                        k.stateDuration = cfg_.recoverDurationSec;
+                    }
                 }
                 break;
             }
 
             case KNIGHT_RECOVER: {
-                k.yawRad = moveTowardsAngle(k.yawRad, targetYawToPlayer, 2.2f * dt);
+                k.yawRad = moveTowardsAngle(k.yawRad, targetYawToPlayer, 2.8f * dt);
                 if (k.stateTimer >= cfg_.recoverDurationSec) {
                     k.strafeSign *= -1;
-                    k.strafeTimer = k.id == 104 ? .65f : .35f;
+                    k.strafeTimer = k.id == 104 ? .80f : .55f;
+                    k.guarding = true;
                     k.state = KNIGHT_STRAFE;
                     k.stateTimer = 0.0f;
                     k.stateDuration = 1.0f;
@@ -385,24 +412,36 @@ void KnightManager::resolvePlayerCollision(Vec3& playerPos, float playerRadius, 
     }
 }
 
-void KnightManager::draw(Renderer& renderer, const KnightModel& model) const {
+void KnightManager::draw(Renderer& renderer) const {
     for (const KnightEntity& k : knights_) {
         if (!renderer.visible(k.pos, 3.f, 55.f)) continue;
-        const float poseTime = k.stateTimer;
-        const float stride = k.runPhaseRad;
-        const KnightPose pose = model.evaluatePose(k.state, poseTime, k.stateDuration, stride);
-        Vec4 tint = k.id == 104 ? Vec4{1.26f,1.04f,.90f,1} :
-                    k.id % 2 ? Vec4{.91f,1.07f,1.16f,1} : Vec4{1,1,1,1};
-        if (k.state == KNIGHT_WINDUP) tint = {1.64f, .76f, .55f, 1};
-        if (k.state == KNIGHT_STAGGER) tint = {1.3f,1.48f,1.6f,1};
-        if (k.hitFlashTimer > 0.0f) {
-            const float f = clampf(k.hitFlashTimer / 0.14f, 0.0f, 1.0f);
-            tint = {1.0f + 0.55f * f, 1.0f - 0.55f * f, 1.0f - 0.55f * f, 1.0f};
-        } else if (k.state == KNIGHT_DEAD) {
-            tint = {0.72f, 0.74f, 0.72f, 1.0f};
+
+        SpriteAnim anim = SpriteAnim::Idle;
+        float animTime = k.stateTimer;
+        switch (k.state) {
+            case KNIGHT_IDLE:    anim = SpriteAnim::Idle; break;
+            case KNIGHT_CHASE:   anim = SpriteAnim::Move; animTime = k.runPhaseRad / 9.2f; break;
+            case KNIGHT_STRAFE:  anim = k.guarding ? SpriteAnim::Guard : SpriteAnim::Move; animTime = k.runPhaseRad / 9.2f; break;
+            case KNIGHT_WINDUP:  anim = SpriteAnim::Windup; break;
+            case KNIGHT_SLASH:   anim = SpriteAnim::Attack; break;
+            case KNIGHT_RECOVER: anim = SpriteAnim::Recover; break;
+            case KNIGHT_STAGGER: anim = SpriteAnim::Stagger; break;
+            case KNIGHT_DEAD:    anim = SpriteAnim::Dead; break;
         }
-        renderer.drawShadow(k.pos,.71f);
-        model.draw(renderer, k.pos, k.yawRad, pose, tint);
+
+        // Subtle, grounded dark-fantasy palette without blinding neon highlights
+        Vec4 tint = (k.id % 2 && k.id != 104) ? Vec4{0.93f, 0.96f, 1.00f, 1.0f} : Vec4{1.0f, 1.0f, 1.0f, 1.0f};
+        if (k.hitFlashTimer > 0.0f) {
+            const float f = clampf(k.hitFlashTimer / 0.09f, 0.0f, 1.0f);
+            tint = {1.0f + 0.28f * f, 1.0f + 0.06f * f, 1.0f + 0.04f * f, 1.0f};
+        } else if (k.state == KNIGHT_DEAD) {
+            tint = {0.82f, 0.82f, 0.84f, 1.0f};
+        }
+
+        const SpriteArchetype archetype = (k.id == 104) ? SpriteArchetype::Warden : SpriteArchetype::Knight;
+        const float size = (k.id == 104) ? 2.55f : 2.35f;
+        if (k.isAlive()) renderer.drawShadow(k.pos, k.id == 104 ? 0.78f : 0.68f);
+        renderer.drawSprite(archetype, anim, animTime, k.stateDuration, k.pos, k.yawRad, size, size, tint, false);
     }
 }
 
@@ -412,7 +451,8 @@ bool KnightManager::applyHit(size_t index,
                              const Vec3& knockbackDir,
                              float knockbackImpulse,
                              bool& outKilled,
-                             bool& outRiposte) {
+                             bool& outRiposte,
+                             bool isFinisher) {
     outKilled = false;
     outRiposte = false;
     if (index >= knights_.size()) return false;
@@ -421,28 +461,44 @@ bool KnightManager::applyHit(size_t index,
     if (!k.isAlive()) return false;
 
     float finalDmg = baseDamage;
+    float kbScale = 1.0f;
     if (k.state == KNIGHT_STAGGER) {
         finalDmg *= riposteMultiplier;
         outRiposte = true;
+    } else if (k.guarding && !isFinisher) {
+        // Guarded blade stance absorbs part of light swings and triggers a fast counter!
+        finalDmg *= 0.55f;
+        kbScale = 0.35f;
+        k.guarding = false;
+        k.comboFollowup = true;
+        k.state = KNIGHT_WINDUP;
+        k.stateTimer = 0.0f;
+        k.stateDuration = 0.28f;
+        k.attackHitChecked = false;
+    } else if (k.guarding && isFinisher) {
+        k.guarding = false;
+        k.state = KNIGHT_STAGGER;
+        k.stateTimer = 0.0f;
+        k.stateDuration = cfg_.staggerDurationSec * 0.75f;
     }
 
     k.hp = std::fmax(0.0f, k.hp - finalDmg);
     k.aggroed = true;
-    k.hitFlashTimer = 0.14f;
+    k.hitFlashTimer = 0.09f;
 
     Vec3 kb = knockbackDir;
     kb.y = 0.0f;
     kb = kb.normalized();
-    k.knockbackVel.x += kb.x * knockbackImpulse;
-    k.knockbackVel.z += kb.z * knockbackImpulse;
+    k.knockbackVel.x += kb.x * knockbackImpulse * kbScale;
+    k.knockbackVel.z += kb.z * knockbackImpulse * kbScale;
 
     if (k.hp <= 0.0f) {
         k.state = KNIGHT_DEAD;
         k.stateTimer = 0.0f;
         k.stateDuration = cfg_.deathCollapseSec;
+        k.guarding = false;
         outKilled = true;
     } else if (k.state == KNIGHT_IDLE || k.state == KNIGHT_RECOVER) {
-        // Brief flinch into chase so hit feels punchy without stun-locking windups unfairly
         k.state = KNIGHT_CHASE;
         k.stateTimer = 0.0f;
     }
@@ -454,11 +510,13 @@ void KnightManager::triggerParryStagger(size_t index, const Vec3& pushDir) {
     KnightEntity& k = knights_[index];
     if (!k.isAlive()) return;
 
+    k.guarding = false;
+    k.comboFollowup = false;
     k.state = KNIGHT_STAGGER;
     k.stateTimer = 0.0f;
     k.stateDuration = cfg_.staggerDurationSec;
     k.attackHitChecked = true;
-    k.hitFlashTimer = 0.10f;
+    k.hitFlashTimer = 0.09f;
 
     Vec3 kb = pushDir;
     kb.y = 0.0f;

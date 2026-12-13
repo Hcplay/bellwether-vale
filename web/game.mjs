@@ -161,7 +161,7 @@ const prefIds = [
   "dither",
   "auto-full",
 ];
-$("resolution").selectedIndex = handheld.matches ? 3 : 5;
+$("resolution").selectedIndex = handheld.matches ? 2 : 3;
 $("auto-full").checked = handheld.matches;
 $("motion").checked = matchMedia("(prefers-reduced-motion: reduce)").matches;
 $("size").value = touchSize;

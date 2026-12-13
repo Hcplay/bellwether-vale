@@ -100,6 +100,7 @@ bool Renderer::init(AAssetManager* assetManager) {
                          {0,1,0},{0,0},{0,1},{1,1},{1,0});
     halo_=halo.uploadToGpu();
     shadow_=shade.uploadToGpu();
+    spriteAtlas_.build();
 
     const PsxPreset& preset = kPsxPresets[static_cast<size_t>(presetIndex_)];
     fboWidth_ = preset.width;
@@ -128,6 +129,7 @@ void Renderer::shutdown() {
     sparkMesh_.destroy();
     halo_.destroy();
     shadow_.destroy();
+    spriteAtlas_.destroy();
 
     for (Texture2D& tex : textures_) {
         TextureLoader::destroyTexture(tex);
@@ -166,6 +168,8 @@ void Renderer::cacheUniformLocations() {
     worldU_.textureScroll = worldShader_.getUniformLocation("uTextureScroll");
     worldU_.worldTime = worldShader_.getUniformLocation("uWorldTime");
     worldU_.lightAt = worldShader_.getUniformLocation("uLightAt");
+    worldU_.spriteMode = worldShader_.getUniformLocation("uSpriteMode");
+    worldU_.spriteUvRect = worldShader_.getUniformLocation("uSpriteUvRect");
 
     skyU_.view = skyShader_.getUniformLocation("uView");
     skyU_.proj = skyShader_.getUniformLocation("uProj");
@@ -442,8 +446,46 @@ void Renderer::drawWorldBatch(const RenderBatch& batch) {
     worldShader_.setFloat(worldU_.fogFactorScale, batch.fogFactor);
     worldShader_.setFloat(worldU_.emission, batch.emission);
     worldShader_.setVec2(worldU_.textureScroll, batch.textureScroll);
+    worldShader_.setFloat(worldU_.spriteMode, batch.spriteMode ? 1.0f : 0.0f);
+    worldShader_.setVec4(worldU_.spriteUvRect, batch.spriteUvRect);
 
     batch.mesh->draw();
+}
+
+void Renderer::drawSprite(SpriteArchetype type,
+                          SpriteAnim anim,
+                          float animTimeSec,
+                          float animDurationSec,
+                          const Vec3& worldPos,
+                          float entityYawRad,
+                          float width,
+                          float height,
+                          const Vec4& tint,
+                          bool forwardIsPosZ,
+                          float emission) {
+    if (!initialized_ || !spriteAtlas_.isBuilt()) return;
+    const GLuint tex = spriteAtlas_.getTexture(type);
+    if (tex == 0) return;
+
+    const SpriteAtlas::FrameSample frame = SpriteAtlas::sampleFrame(
+        anim, animTimeSec, animDurationSec, entityYawRad, worldPos, currentParams_.cameraPos, forwardIsPosZ);
+
+    const float dx = currentParams_.cameraPos.x - worldPos.x;
+    const float dz = currentParams_.cameraPos.z - worldPos.z;
+    const float billYaw = (dx * dx + dz * dz > 1e-6f) ? std::atan2(dx, dz) : 0.0f;
+
+    RenderBatch batch;
+    batch.mesh = &spriteAtlas_.getQuadMesh();
+    batch.textureId = tex;
+    batch.doubleSided = true;
+    batch.spriteMode = true;
+    batch.emission = emission;
+    batch.tint = tint;
+    batch.spriteUvRect = frame.flipX
+        ? Vec4{frame.uvMax.x, frame.uvMin.y, frame.uvMin.x, frame.uvMax.y}
+        : Vec4{frame.uvMin.x, frame.uvMin.y, frame.uvMax.x, frame.uvMax.y};
+    batch.model = Mat4::translation(worldPos) * Mat4::rotationY(billYaw) * Mat4::scale({width, height, 1.0f});
+    drawWorldBatch(batch);
 }
 
 void Renderer::beginFirstPersonPass() {

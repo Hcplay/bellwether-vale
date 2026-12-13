@@ -56,9 +56,12 @@ struct EnemyEntity {
     float animTime = 0.0f;
     float attackAnimTimer = 0.0f;
     float deadTimer = 0.0f;
+    float poiseCooldown = 0.0f;
     EnemyAnimState animState = ANIM_IDLE;
     bool grounded = true;
     bool alive = true;
+    bool comboFollowup = false;
+    bool isVale = false;
     int phase = 1;
     int casts = 0;
 };
@@ -102,7 +105,8 @@ public:
                              float damage,
                              PlayerController& player,
                              const PhysicsWorld& physics,
-                             int& kills, Vec3& impact);
+                             int& kills, Vec3& impact,
+                             bool isFinisher = false);
 
     void resolvePlayerCollision(Vec3& position, float radius, float height, const PhysicsWorld& physics);
     int checkDeflectedProjectiles(ProjectileSystem& projectiles);

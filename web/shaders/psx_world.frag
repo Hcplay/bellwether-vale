@@ -31,17 +31,20 @@ uniform float uFogFactorScale;
 uniform float uEmission;
 uniform vec2 uTextureScroll;
 uniform float uWorldTime;
+uniform float uSpriteMode;
 
 out vec4 fragColor;
 
 void main() {
     if (uTintColor.a < 0.) {
         float r = length(vUv * 2. - 1.);
-        fragColor=vec4(.016,.022,.037,.61*(1.-smoothstep(.22,1.,r)));
+        fragColor=vec4(.014,.018,.032,.66*(1.-smoothstep(.20,1.,r)));
         return;
     }
     vec2 affineUv = vUvAffine / max(vClipW, 0.0001);
-    vec2 uv = mix(vUv, affineUv, clamp(uAffineStrength, 0.0, 1.0));
+    vec2 uv = (uSpriteMode > 0.5)
+        ? vUv
+        : mix(vUv, affineUv, clamp(uAffineStrength, 0.0, 1.0));
 
     vec4 texel = texture(uDiffuseTex, uv + uTextureScroll);
     if (texel.a < 0.5) {
@@ -49,7 +52,7 @@ void main() {
     }
 
     vec3 baseRgb = texel.rgb * vVertexColor.rgb * uTintColor.rgb;
-    if (uTintColor.a == 3.) {
+    if (uSpriteMode < 0.5 && uTintColor.a == 3.) {
         vec3 grit = texture(uAsh, uv * 1.13).rgb;
         vec3 pave = texture(uPath, uv).rgb;
         float rough = (grit.g - .43) * .6 + (texel.g - .42) * .28;
@@ -59,15 +62,25 @@ void main() {
         baseRgb = mix(road,pave*vec3(.64,.67,.70),paths.r)*vVertexColor.b;
     }
     // An offset detail octave breaks the repeating pattern on tiling materials.
-    if (uTintColor.a >= 2.) {
+    if (uSpriteMode < 0.5 && uTintColor.a >= 2.) {
         vec3 detail = texture(uDiffuseTex,mat2(.8,-.6,.6,.8)*uv*2.17).rgb;
         baseRgb *= .86 + .44*detail;
         float moss = sin(vWorldPos.x*.92+sin(vWorldPos.z*.75)) * cos(vWorldPos.z*.38);
         baseRgb *= mix(vec3(.83,.97,1.03),vec3(1.1,1.04,.89),moss*.5+.5);
+    } else if (uSpriteMode < 0.5 && uTintColor.a >= 0.9 && uTintColor.a < 1.5 && uMetallic < 0.05 && uEmission < 0.05) {
+        // Subtle pixelated stone grain for untextured architectural props
+        vec3 cell = floor(vWorldPos * 10.0);
+        float grain = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        baseRgb *= 0.92 + 0.14 * grain;
     }
-    vec3 lit = mix(baseRgb * vGouraudLight, baseRgb, uEmission);
 
-    if (uMetallic > 0.01) {
+    float effectiveEmission = uEmission;
+    if (uSpriteMode > 0.5 && texel.a > 0.90) {
+        effectiveEmission = max(effectiveEmission, 0.92);
+    }
+    vec3 lit = mix(baseRgb * vGouraudLight, baseRgb, clamp(effectiveEmission, 0.0, 1.0));
+
+    if (uSpriteMode < 0.5 && uMetallic > 0.01) {
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(uCameraPos - vWorldPos);
         vec3 L = normalize(uLightDir);
@@ -81,7 +94,7 @@ void main() {
         lit += steelSpec * uMetallic * (0.35 + 0.65 * texel.rgb);
     }
 
-    if (uTextureScroll.y != 0. && vWorldNormal.y > .8) {
+    if (uSpriteMode < 0.5 && uTextureScroll.y != 0. && vWorldNormal.y > .8) {
         vec2 wave = vWorldPos.xz*vec2(3.,8.);
         float crest = sin(wave.y+sin(wave.x+uWorldTime*1.7)+uWorldTime*2.3);
         float gaze = 1.-abs(normalize(uCameraPos-vWorldPos).y);
@@ -89,9 +102,9 @@ void main() {
         lit+=vec3(.54,.55,.39)*smoothstep(.89,1.,crest)*texel.g;
     }
     if(uFogFactorScale>0.) {
-        float warmth = max(0.,1.-distance(vWorldPos,uLightAt)/6.);
-        lit += warmth*warmth * (1.+.07*sin(uWorldTime*7.)) * vec3(1.,.43,.095) * (.23+baseRgb);
-        if(uTintColor.a>=2. && vWorldNormal.y>.6) {
+        float warmth = max(0.,1.-distance(vWorldPos,uLightAt)/6.5);
+        lit += warmth*warmth * (1.+.07*sin(uWorldTime*7.)) * vec3(1.,.43,.095) * (.20+baseRgb) * (uSpriteMode > 0.5 ? 0.55 : 1.0);
+        if(uSpriteMode < 0.5 && uTintColor.a>=2. && vWorldNormal.y>.6) {
             float shade = sin(dot(vWorldPos.xz,vec2(.69,.34))+sin(vWorldPos.z*1.8)+uWorldTime*.18);
             lit *= .91+.12*shade;
         }
@@ -109,8 +122,11 @@ void main() {
     float fogFactor = clamp(expFog * mix(0.79, 1.06, heightFactor) + bank, 0.0, 1.0) * uFogFactorScale;
 
     vec3 fogRgb = mix(uFogColor, uFogHorizonColor, clamp(0.13 + vWorldPos.y / 42.0 + bank * 0.55, 0.0, 0.69));
-    vec3 readableLight = pow(max(lit, vec3(0.0)), vec3(0.90));
-    vec3 finalRgb = mix(readableLight, fogRgb, fogFactor);
+    // Keep shadow troughs moody & atmospheric while preserving dark-fantasy readability
+    vec3 graded = pow(max(lit, vec3(0.0)), vec3(0.97));
+    float luma = dot(graded, vec3(0.299, 0.587, 0.114));
+    graded *= mix(vec3(0.91, 0.94, 1.04), vec3(1.03, 1.00, 0.95), smoothstep(0.12, 0.65, luma));
+    vec3 finalRgb = mix(graded, fogRgb, fogFactor);
 
     fragColor = vec4(finalRgb, 1.0);
 }

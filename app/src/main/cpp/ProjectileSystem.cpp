@@ -147,7 +147,7 @@ ProjectileUpdateResult ProjectileSystem::update(float dt,
                     const Vec3 returnDir = toCaster.lengthSq() > 0.01f ? toCaster.normalized()
                                                                       : -p.velocity.normalized();
                     p.velocity = returnDir * speed;
-                    p.damage *= guardWasTimed ? 3.75f : 3.0f;
+                    p.damage *= guardWasTimed ? 2.6f : 1.9f;
                     p.homingStrength = 15.0f;
                     p.lifeSec = 0.0f;
                     out.deflectedAny = true;

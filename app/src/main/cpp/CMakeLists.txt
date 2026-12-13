@@ -11,6 +11,7 @@ add_library(
     SHARED
     Engine.cpp
     Renderer.cpp
+    SpriteAtlas.cpp
     Shader.cpp
     TextureLoader.cpp
     MeshBuilder.cpp

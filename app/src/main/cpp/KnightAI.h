@@ -17,20 +17,20 @@ struct KnightSpawnSpec {
 };
 
 struct KnightConfig {
-    float maxHp = 120.0f;
+    float maxHp = 165.0f;
     float radius = 0.48f;
     float height = 1.92f;
     float aggroRange = 32.0f;
-    float chaseSpeed = 5.35f;
-    float strafeSpeed = 2.60f;
-    float attackTriggerRange = 2.30f;
-    float attackHitReach = 2.50f;
-    float windupDurationSec = 0.42f;
+    float chaseSpeed = 5.75f;
+    float strafeSpeed = 3.05f;
+    float attackTriggerRange = 2.40f;
+    float attackHitReach = 2.60f;
+    float windupDurationSec = 0.38f;
     float slashDurationSec = 0.22f;
-    float recoverDurationSec = 0.48f;
-    float staggerDurationSec = 1.10f;
+    float recoverDurationSec = 0.38f;
+    float staggerDurationSec = 0.95f;
     float deathCollapseSec = 0.90f;
-    float attackDamage = 20.0f;
+    float attackDamage = 26.0f;
     float separationRadius = 1.25f;
     float separationForce = 3.8f;
     float animSpeedIdle = 1.8f;
@@ -60,6 +60,9 @@ struct KnightEntity {
     float strafeTimer = 0.0f;
     float hitFlashTimer = 0.0f;
     bool attackHitChecked = false;
+    bool comboFollowup = false;
+    bool guarding = false;
+    bool lungeAttack = false;
 
     bool isAlive() const { return state != KNIGHT_DEAD && hp > 0.0f; }
 };
@@ -110,7 +113,7 @@ public:
     void resolvePlayerCollision(Vec3& playerPos, float playerRadius, float playerHeight,
                                 const PhysicsWorld& physics);
 
-    void draw(Renderer& renderer, const KnightModel& model) const;
+    void draw(Renderer& renderer) const;
 
     bool applyHit(size_t index,
                   float baseDamage,
@@ -118,7 +121,8 @@ public:
                   const Vec3& knockbackDir,
                   float knockbackImpulse,
                   bool& outKilled,
-                  bool& outRiposte);
+                  bool& outRiposte,
+                  bool isFinisher = false);
 
     void triggerParryStagger(size_t index, const Vec3& pushDir);
 

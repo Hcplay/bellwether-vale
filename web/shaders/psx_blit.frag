@@ -24,6 +24,8 @@ const float kBayer8x8[64] = float[64](
 
 void main() {
     vec3 col = texture(uSceneTex, vUv).rgb;
+    // Gentle S-curve deepens shadow troughs without losing retro dark-fantasy detail
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.14);
 
     if (uDitherEnabled > 0.5) {
         ivec2 px = ivec2(floor(vUv * uFboSize)) & 7;
