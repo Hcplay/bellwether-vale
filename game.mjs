@@ -1,6 +1,6 @@
-import { drawAtlas } from "./atlas.mjs?v=558d3336ff9f";
-import { actions, districts, messages, missions, foes, vows } from "./text.mjs?v=558d3336ff9f";
-import { Sound } from "./sound.mjs?v=558d3336ff9f";
+import { drawAtlas } from "./atlas.mjs?v=d022931332b2";
+import { actions, districts, messages, missions, foes, vows } from "./text.mjs?v=d022931332b2";
+import { Sound } from "./sound.mjs?v=d022931332b2";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game");
@@ -298,9 +298,9 @@ async function downloadGame(signal) {
   const [engine, wasmBinary, archive] = await Promise.all([
     offline
       ? import("data:text/javascript;base64," + localBuild["engine.mjs"])
-      : import("./engine.mjs?v=558d3336ff9f"),
-    offline ? bytes("engine.wasm") : get("./engine.wasm?v=558d3336ff9f", "arrayBuffer", signal),
-    offline ? bytes("world.bin") : get("./world.bin?v=558d3336ff9f", "arrayBuffer", signal),
+      : import("./engine.mjs?v=d022931332b2"),
+    offline ? bytes("engine.wasm") : get("./engine.wasm?v=d022931332b2", "arrayBuffer", signal),
+    offline ? bytes("world.bin") : get("./world.bin?v=d022931332b2", "arrayBuffer", signal),
   ]);
   $("status").textContent = "Opening the Vale…";
   const raw = await new Response(
