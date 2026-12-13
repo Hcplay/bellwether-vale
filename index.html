@@ -4,68 +4,110 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Iron Bastion · Bellwether Vale</title>
-  <meta name="description" content="Play Bellwether Vale, an offline-first dark fantasy adventure.">
+  <meta name="description" content="A first-person dark fantasy adventure. Carry the last flame, ring the chapel bells and break the curse of the Citadel.">
   <link rel="license" href="./LICENSE">
-  <link rel="stylesheet" href="./style.css?v=vale3">
-  <script type="module" src="./game.mjs?v=vale3"></script>
+  <link rel="stylesheet" href="./style.css?v=dd8e831596fa">
+  <script type="module" src="./game.mjs?v=dd8e831596fa"></script>
 </head>
 <body>
-  <main id="stage">
-    <canvas id="game" aria-label="Bellwether Vale game"></canvas>
-    <div id="hud" hidden>
-      <div id="journal">
-        <progress id="health" max="100" value="100" aria-label="Health"></progress>
-        <div id="objective"></div>
-        <div id="district" hidden></div>
-      </div>
-      <div id="enemy" hidden><span>Knight</span><progress id="enemy-health" max="1" aria-label="Knight health"></progress></div>
-      <div id="combat-mark" hidden></div>
-      <div id="combat-cue" hidden></div>
-      <div id="boss" hidden><span id="boss-name"></span><progress id="boss-health" max="1" value="1" aria-label="Boss health"></progress><small>Hold guard to reflect spells</small></div>
-      <div id="message" hidden><strong id="message-title"></strong><span id="message-detail"></span></div>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
+  <symbol id="bell" viewBox="0 0 32 32"><path d="M6 23c7-8 0-16 10-17 10 1 3 9 10 17H6zm3-4h14M13 24q3 7 6 0M16 2v4m-2-2h4M8 11 5 8m19 3 3-3"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M10 2h4l.6 2.6 2.2.9 2.3-1.3 2.6 2.7-1.3 2.4.9 2.1 1.2.4v3l-2.5.7-1 2 1 2-2.8 2.1-2.4-1.5-2 .5-.7 1.5H9l-.6-2.6-2-1-2.2.7-2-3 1.5-2.2-.5-2-1.7-.7V8l2.7-.5 1.3-1.8-.4-2L8 2.5 10 4Z"/><circle cx="12" cy="12" r="3.7"/></symbol>
+  <symbol id="map-icon" viewBox="0 0 24 24"><path d="M2 5l7-2 6 2 7-2v16l-7 2-6-2-7 2zM9 3v16m6-14v16"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="potion" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v6a6.5 6.5 0 1 0 4 0V3M6 14q3-2 6 0t6 0M9 6h6"/></symbol>
+  <symbol id="blade" viewBox="0 0 24 24"><path d="m7 14 11-11 4-1-1 4-11 11M4 11l9 9m-5-4-5 5m-2-2 4 4"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2q4 3 9 3v6q-1 7-9 11-8-4-9-11V5q5 0 9-3zm0 4v12"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></symbol>
+</svg>
+<main id="stage">
+  <canvas id="game" aria-label="Bellwether Vale game"></canvas>
+  <div id="hud" hidden>
+    <div id="vitals">
+      <div class="row"><span id="hp"></span><span id="district"></span></div>
+      <progress id="health" max="100" value="100" aria-label="Health"></progress>
+      <progress id="charge" max="100" value="40" aria-label="Bell charge"></progress>
+      <div id="inventory"></div>
     </div>
-    <div id="controls" hidden>
-      <div id="stick" hidden><i></i></div>
-      <div id="view-controls">
-        <button id="enable-audio" type="button" hidden>Enable sound</button>
-        <button id="fullscreen" type="button" aria-label="Enter fullscreen" title="Fullscreen" hidden>⛶</button>
-        <button id="pause" aria-label="Pause">Ⅱ</button>
-      </div>
-      <div id="combat">
-        <button id="action" hidden></button>
-        <button id="guard" aria-label="Guard">◇</button>
-        <button id="attack" aria-label="Attack">⚔</button>
-      </div>
+    <div id="path"><div id="bearing"><i id="needle"></i><span id="range"></span></div><div id="objective"></div></div>
+    <div id="enemy" hidden><span id="enemy-name"></span><progress id="enemy-health" max="1" aria-label="Enemy health"></progress><small id="intent"></small></div>
+    <div id="combat-mark"></div><div id="combat-cue" hidden></div>
+    <div id="message" hidden><strong id="message-title"></strong><span id="message-detail"></span></div>
+    <div id="hint"></div>
+  </div>
+  <div id="controls" hidden>
+    <div id="stick" hidden><i></i></div>
+    <div id="view-controls">
+      <button id="enable-audio" hidden>Sound</button>
+      <button id="fullscreen" aria-label="Enter fullscreen" hidden><svg><use href="#expand"/></svg></button>
+      <button id="map" title="Field map (M)" aria-label="Field map"><svg><use href="#map-icon"/></svg></button>
+      <button id="pause" aria-label="Pause" title="Pause (Esc)"><svg><path d="M8 5v14M16 5v14" stroke-width="3"/></svg></button>
     </div>
-    <section id="panel" aria-labelledby="title">
-      <div class="box">
-        <p class="series">Iron Bastion</p>
-        <h1 id="title">Bellwether Vale</h1>
-        <p id="status" role="status">The last bell rang at dawn.</p>
-        <p id="rotate-hint" role="status" hidden>Turn your phone sideways to play in landscape.</p>
-        <button id="play">Play in fullscreen</button>
-        <p id="view-status" role="status" hidden></p>
-        <button id="options" type="button" aria-controls="settings" aria-expanded="false" hidden>Settings</button>
+    <div id="combat">
+      <button id="jump" aria-label="Jump"><svg><path d="m4 14 8-8 8 8M5 19h14"/></svg></button>
+      <button id="guard" aria-label="Guard"><svg><use href="#shield"/></svg></button>
+      <button id="attack" aria-label="Attack"><svg><use href="#blade"/></svg></button>
+      <button id="dodge" aria-label="Dodge"><svg><path d="m4 6 6 6-6 6m9-12 6 6-6 6"/></svg></button>
+    </div>
+    <div id="quick">
+      <button id="heal" title="Heal (H)"><svg><use href="#potion"/></svg><span id="flasks"></span></button>
+      <button id="pulse" title="Resonance (R)" aria-label="Resonance"><svg><use href="#bell"/></svg><span id="pulse-label"></span></button>
+    </div>
+    <button id="action" hidden></button>
+  </div>
+  <section id="panel" aria-labelledby="title">
+    <div class="box">
+      <div id="brand"><span></span><svg viewBox="0 0 32 32"><use href="#bell"/></svg><span></span></div>
+      <div class="series">Iron Bastion</div>
+      <h1 id="title">Bellwether <em>Vale</em></h1>
+      <div class="rule"><i></i></div>
+      <p id="status" role="status">The last bell rang at dawn.</p>
+      <p id="rotate-hint" hidden>Turn your phone sideways to play.</p>
+      <div class="menu">
+        <button id="play">Begin journey</button>
+        <button id="journal" hidden><svg><use href="#map-icon"/></svg>Field map</button>
+        <button id="guide"><svg><use href="#book"/></svg>How to play</button>
+        <button id="options"><svg><use href="#gear"/></svg>Settings</button>
+        <button id="credits">Credits</button>
+      </div>
+      <p id="view-status" hidden></p>
+    </div>
+    <div id="corners"><button id="menu-full" title="Fullscreen" aria-label="Enter fullscreen"><svg><use href="#expand"/></svg></button></div>
+    <div id="edition">The Last Flame</div>
+    <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+      <div class="sheet-inner">
+        <header><h2 id="sheet-title"></h2><button id="back" aria-label="Close">×</button></header>
         <div id="settings" hidden>
-          <label>Music <input type="checkbox" id="music" checked></label>
-          <label>Sound effects <input type="checkbox" id="sfx" checked></label>
-          <label>Control size <input id="size" type="range" min="85" max="130" step="5" value="100"></label>
-          <label>Resolution <select id="resolution"><option>320 × 180</option><option>426 × 240</option><option>480 × 270</option><option>640 × 360</option></select></label>
-          <label>Enemy health <input type="checkbox" id="enemy-bar" checked></label>
-          <label>Look sensitivity <input id="sensitivity" type="range" min="0.4" max="2.2" value="1" step="0.1"></label>
-          <label>Subtle vertex snap <input type="checkbox" id="snap"></label>
-          <label>Color dithering <input type="checkbox" id="dither" checked></label>
-          <button id="restart">Return to refuge</button>
+          <label>Difficulty<select id="difficulty"><option>Story</option><option selected>Knight</option><option>Eclipse</option></select></label>
+          <label>Resolution<select id="resolution"><option>320 × 180</option><option>426 × 240</option><option>480 × 270</option><option>640 × 360</option><option>854 × 480</option><option>960 × 540</option><option>1280 × 720</option></select></label>
+          <label>Field of view<input id="fov" type="range" min="60" max="88" value="73"></label>
+          <label>Look sensitivity<input id="sensitivity" type="range" min=".4" max="2.2" step=".1" value="1"></label>
+          <label>Control size<input id="size" type="range" min="85" max="130" value="100"></label>
+          <label>Reduced motion<input type="checkbox" id="motion"></label>
+          <label>Music<input type="checkbox" id="music" checked></label>
+          <label>Sound effects<input type="checkbox" id="sfx" checked></label>
+          <label>Enemy health<input type="checkbox" id="enemy-bar" checked></label>
+          <label>Retro snap<input type="checkbox" id="snap"></label>
+          <label>Dithering<input type="checkbox" id="dither"></label>
+          <label>Auto fullscreen<input type="checkbox" id="auto-full"></label>
+          <button id="restart" hidden>Return to refuge</button>
+          <button id="new-game" hidden>New journey</button>
         </div>
-        <p id="help">On touchscreens, drag left to move and right to look. Hold the shield to guard. Flick it sideways to dodge or up to jump.</p>
-        <p id="desktop-help">On a keyboard, use WASD, the mouse, E to interact, H to heal, Space to jump, Q to dodge, and Esc to pause.</p>
-        <footer class="rights">
-          <span>© 2026 Saad X Antigravity AI. All rights reserved.</span>
-          <a href="./LICENSE" target="_blank" rel="noopener">Game license</a>
-          <a href="./CREDITS.txt" target="_blank" rel="noopener">Asset credits</a>
-        </footer>
+        <div id="help" hidden>
+          <p>Meet the Keeper, carry the flame and recover both seals. Follow the gold compass or open the field map. Each chapter offers a personal vow. Select Track vow on the map to follow its teal marker. Finish it before leaving the chapter.</p>
+          <dl class="keyboard"><dt>Move · sprint</dt><dd>W A S D · Shift</dd><dt>Look</dt><dd>Click to capture mouse or use arrows</dd><dt>Attack · guard</dt><dd>Left · right click or J · F</dd><dt>Dodge · jump</dt><dd>Q · Space</dd><dt>Interact · heal</dt><dd>E · H</dd><dt>Resonance</dt><dd>R</dd><dt>Map · pause</dt><dd>M · Esc</dd></dl>
+          <p class="touch">Drag left to move and right to look. Push fully forward to sprint. Use the icons to jump, dodge, attack, hold guard, drink a flask or ring the bell.</p>
+          <p>Guard just before impact to stagger a knight. Face incoming magic while guarding to reflect it. Dodge out of red circles.</p>
+          <p>Hits and parries charge the bell. At full charge, ring it to heal 24 health, stun nearby enemies and dispel spells.</p>
+          <p>Rest at a fire to save a checkpoint. Progress saves automatically on this device.</p>
+        </div>
+        <div id="about" hidden><h3>Iron Bastion · Bellwether Vale</h3><p>© 2026 Saad X Antigravity AI. All rights reserved.</p><a href="./LICENSE" target="_blank" rel="noopener">Game license</a> · <a href="./CREDITS.txt" target="_blank" rel="noopener">Asset credits</a> · <a href="./Cinzel-OFL.txt" target="_blank" rel="noopener">Cinzel license</a></div>
+        <div id="atlas" hidden><canvas id="chart" width="960" height="680"></canvas><div id="log"></div></div>
+        <div id="confirm" hidden><p id="confirm-text"></p><button id="accept">Confirm</button> <button id="cancel">Cancel</button></div>
       </div>
     </section>
-  </main>
+  </section>
+</main>
 </body>
 </html>

@@ -163,3 +163,7 @@ The third_party/ subdirectory contains code with other licenses. None of it is
 used by default, but certain options use it (e.g., the optional closure compiler
 flag will run closure compiler from third_party/).
 
+
+Bellwether Vale • browser edition
+Title panorama created with OpenAI ImageGen for this edition.
+Cinzel © 2020 The Cinzel Project Authors. SIL Open Font License 1.1, see Cinzel-OFL.txt.

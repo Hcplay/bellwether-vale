@@ -1,172 +1,199 @@
+// Numeric keys correspond to map sites, HUD tasks and ValeMessage in the engine.
 export const actions = {
-  "1": "TALK TO KEEPER",
-  "2": "REST AT HEARTH",
-  "3": "READ STONE",
-  "4": "RING MOON",
-  "5": "RING ASH",
-  "6": "RING THORN",
-  "7": "TALK TO BOATMAN",
-  "8": "TAKE LOCKET",
-  "9": "OPEN CACHE",
-  "10": "LIFT GATE",
-  "11": "TAKE LANTERN",
-  "12": "LISTEN",
-  "13": "UNSEAL GATE",
-  "14": "TAKE SEAL",
-  "15": "TAKE SEAL",
-  "16": "OFFER SEALS",
-  "17": "CLEANSE SHRINE",
-  "18": "REST AT FIRE",
-  "19": "OPEN CACHE",
-  "20": "TALK TO ALDRIC",
-  "21": "TALK TO MORWEN",
-  "22": "TALK TO VAELEN"
+  1: "TALK TO KEEPER",
+  2: "REST AT HEARTH",
+  3: "READ STONE",
+  4: "RING MOON",
+  5: "RING ASH",
+  6: "RING THORN",
+  7: "TALK TO BOATMAN",
+  8: "TAKE LOCKET",
+  9: "OPEN CACHE",
+  10: "LIFT GATE",
+  11: "TAKE LANTERN",
+  12: "LISTEN",
+  13: "UNSEAL GATE",
+  14: "TAKE SEAL",
+  15: "TAKE SEAL",
+  16: "OFFER SEALS",
+  17: "CLEANSE SHRINE",
+  18: "REST AT FIRE",
+  19: "OPEN CACHE",
+  20: "TALK TO ALDRIC",
+  21: "TALK TO MORWEN",
+  22: "TALK TO VAELEN",
+  23: "TAKE THE FLAME",
+  24: "KINDLE BEACON",
+  25: "FULFIL VOW",
 };
+
+export const missions = {
+  0: "Cross the breached gate",
+  1: "Cleanse shrines & find a relic",
+  2: "Purify the Mire Altar",
+  3: "Claim the Spire’s Crown",
+  10: "Meet the Keeper",
+  11: "Read the chapel stone",
+  12: "Meet the Ferryman",
+  13: "Enter the North Gate",
+  14: "Find the mill seal",
+  15: "Find the orchard seal",
+  16: "Bless the monastery",
+  17: "Explore the Ossuary",
+  18: "Search the Cloister",
+  19: "Climb to the Overlook",
+  20: "Defeat the Road Warden",
+  21: "Take the pilgrim flame",
+  22: "Silence the Hollow Cantor",
+  23: "Light the north beacon",
+  30: "Ring the Moon bell",
+  31: "Ring the Ash bell",
+  32: "Ring the Thorn bell",
+  33: "Find the lost locket",
+  34: "Return the locket",
+  35: "Speak with Aldric",
+  36: "Find a hidden relic",
+  37: "Speak with Morwen",
+};
+
 export const messages = [
   null,
+  ["I. BELLWETHER VALE", "The last bell rang at dawn. Follow the path to the Keeper."],
   [
-    "I. BELLWETHER VALE",
-    "The last bell rang at dawn. Follow the path to the Keeper."
+    "The Keeper",
+    "The Cantor stole our bell’s voice. Take the blue flame at the fork. Bring both seals to the north road.",
   ],
-  [
-    "THE KEEPER",
-    "Something silenced our bell. Pass the Warden, then seek the chapel and ferry seals."
-  ],
-  [
-    "HEARTH KINDLED",
-    "Checkpoint saved. Health and flasks restored."
-  ],
-  [
-    "THE CHAPEL STONE",
-    "Moon above the dead, ash below their bones, thorn to keep them sleeping."
-  ],
-  [
-    "MOON ANSWERS",
-    "A second bell trembles in its frame."
-  ],
-  [
-    "ASH ANSWERS",
-    "One last bell is waiting."
-  ],
-  [
-    "THE BELLS FALL SILENT",
-    "The sequence has reset. Read the chapel stone for a clue."
-  ],
-  [
-    "THE SILENT CHAPEL",
-    "Chapel seal gained. The flame has returned to the belfry."
-  ],
-  [
-    "THE FERRYMAN",
-    "My daughter left her locket in the wreck, across the ford."
-  ],
-  [
-    "THE LOST LOCKET",
-    "A tiny portrait shines inside. Take it back to the ferryman."
-  ],
-  [
-    "THE LAST PASSAGE",
-    "River seal gained. A light burns again at the crossing."
-  ],
-  [
-    "THE WATCHMAN'S CACHE",
-    "The watchman still guards it. Defeat him to claim the cache."
-  ],
-  [
-    "THE WATCH IS ENDED",
-    "Flask capacity increased by one."
-  ],
-  [
-    "THE OLD POSTERN",
-    "A shortcut now connects the chapel road and the watchtower."
-  ],
+  ["HEARTH KINDLED", "Checkpoint saved. Health and flasks restored."],
+  ["THE CHAPEL STONE", "Moon above the dead, ash below their bones, thorn to keep them sleeping."],
+  ["MOON ANSWERS", "A second bell trembles in its frame."],
+  ["ASH ANSWERS", "One last bell is waiting."],
+  ["THE BELLS FALL SILENT", "The sequence has reset. Read the chapel stone for a clue."],
+  ["THE SILENT CHAPEL", "Chapel seal gained. The flame has returned to the belfry."],
+  ["THE FERRYMAN", "My daughter left her locket in the wreck, across the ford."],
+  ["THE LOST LOCKET", "A tiny portrait shines inside. Take it back to the ferryman."],
+  ["THE LAST PASSAGE", "River seal gained. A light burns again at the crossing."],
+  ["THE WATCHMAN'S CACHE", "The watchman still guards it. Defeat him to claim the cache."],
+  ["THE WATCH IS ENDED", "Flask capacity increased by one."],
+  ["THE OLD POSTERN", "A shortcut now connects the chapel road and the watchtower."],
   [
     "SECRET · LANTERN OF THE LAST WAKE",
-    "The pumpkin watched over a hidden lantern. Maximum health increased."
+    "The pumpkin watched over a hidden lantern. Maximum health increased.",
   ],
-  [
-    "SECRET · THE EMPTY AUDIENCE",
-    "A ghost bows to nobody. From the stones, somebody claps."
-  ],
-  [
-    "THE NORTH GATE",
-    "Two hollows in the stone. Both seals must be placed here."
-  ],
-  [
-    "II. THE LAST CITADEL",
-    "Past the ramparts, the old realm waits."
-  ],
-  [
-    "THE ROAD WARDEN",
-    "Wait for the raised blade to fall. Tap guard, then counter."
-  ],
-  [
-    "THE ROAD IS CLEAR",
-    "Health restored and one flask refilled."
-  ],
-  [
-    "THE NORTH GATE OPENS",
-    "The two seals turn. Iron grinds against stone."
-  ],
-  [
-    "MOSSWIND MILL",
-    "A mill seal, worn smooth. The Glassfen altar has a place for it."
-  ],
-  [
-    "HOLLOW ORCHARD",
-    "The tree held an orchard seal. Take it to Glassfen Monastery."
-  ],
-  [
-    "GLASSFEN MONASTERY",
-    "The altar needs two seals. Look at Mosswind Mill and Hollow Orchard."
-  ],
-  [
-    "THE GLASSFEN BLESSING",
-    "Both seals found their place. Maximum health increased by 15."
-  ],
-  [
-    "WIDOW'S OSSUARY",
-    "You found the ossuary relic. Maximum health increased by 10."
-  ],
-  [
-    "FLOODED CLOISTER",
-    "You recovered the cloister relic. Maximum health increased by 10."
-  ],
-  [
-    "CROWN OVERLOOK",
-    "You found the ridge relic. Maximum health increased by 10."
-  ],
-  [
-    "FOOTING RESTORED",
-    "Returned to the last solid ground."
-  ],
+  ["SECRET · THE EMPTY AUDIENCE", "A ghost bows to nobody. From the stones, somebody claps."],
+  ["THE NORTH GATE", "Two hollows in the stone. Both seals must be placed here."],
+  ["The Last Citadel", "Cross the bridge and speak with Aldric beyond the stairs."],
+  ["Road Warden", "Guard as the helm flashes, then strike back."],
+  ["The road is clear", "Recovered 28 health and one flask."],
+  ["THE NORTH GATE OPENS", "The two seals turn. Iron grinds against stone."],
+  ["MOSSWIND MILL", "A mill seal, worn smooth. The Glassfen altar has a place for it."],
+  ["HOLLOW ORCHARD", "The tree held an orchard seal. Take it to Glassfen Monastery."],
+  ["GLASSFEN MONASTERY", "The altar needs two seals. Look at Mosswind Mill and Hollow Orchard."],
+  ["THE GLASSFEN BLESSING", "Both seals found their place. Maximum health increased by 15."],
+  ["WIDOW'S OSSUARY", "You found the ossuary relic. Maximum health increased by 10."],
+  ["FLOODED CLOISTER", "You recovered the cloister relic. Maximum health increased by 10."],
+  ["CROWN OVERLOOK", "You found the ridge relic. Maximum health increased by 10."],
+  ["FOOTING RESTORED", "Returned to the last solid ground."],
   ["WOUNDED KNIGHT ALDRIC", "Seek the Ash Graveyard shrines. Some battles can be left unfought."],
   ["SWAMP HERMIT MORWEN", "The Mire Altar weeps. Cleanse it quietly, and the Blood Witch may leave you be."],
-  ["KEEPER VAELEN", "Ascend the causeway. Claim the Spire’s Crown, or test your steel against Malakor."]
+  ["KEEPER VAELEN", "Ascend the causeway. Claim the Spire’s Crown, or test your steel against Malakor."],
+  ["Fire kindled", "Checkpoint saved. Health and flasks restored."],
+  ["Ancient cache", "Gained 25 maximum health and a flask slot."],
+  ["Shrine cleansed", "The curse weakens. Your bell gained 35 charge."],
+  ["Moonlit relic", "A pale shard hums in answer to your bell."],
+  ["Ashen chalice", "The chalice is warm despite the rain."],
+  ["First king’s crown", "The name beneath its rim has been scratched away."],
+  ["The Mire Altar", "Clear water runs beneath the stones again."],
+  ["The Matriarch falls", "Her curse lifts from the mire."],
+  ["The stolen voice", "The Cantor has fallen. Your bell is fully charged."],
+  ["The Warden’s gift", "The path is clear."],
+  ["Pilgrim flame", "Your bell is charged. Ring it to stun enemies and heal."],
+  ["North beacon", "The fire burns again. Take both seals to the gate."],
+  ["A cold beacon", "Carry the pilgrim flame to the north beacon before opening the gate."],
+  ["The silent flame", "The Hollow Cantor still holds the bell’s voice."],
+  ["Traveller rescued", "Your vow is fulfilled. You gained 15 maximum health and 600 points."],
+  ["Spirit released", "Your vow is fulfilled. You gained 15 maximum health and 600 points."],
 ];
-export const missions = {
-  "0": "THROUGH THE CITADEL GATE",
-  "1": "CLEANSE SHRINES",
-  "2": "CLEANSE THE MIRE ALTAR",
-  "3": "CLAIM THE SPIRE’S CROWN",
-  "10": "SPEAK WITH THE KEEPER",
-  "11": "SEEK THE CHAPEL SEAL",
-  "12": "HELP THE FERRYMAN",
-  "13": "UNSEAL THE NORTH GATE",
-  "14": "FIND THE MOSSWIND SEAL",
-  "15": "FIND THE ORCHARD SEAL",
-  "16": "OFFER THE SEALS AT GLASSFEN",
-  "17": "EXPLORE THE OSSUARY",
-  "18": "SEARCH THE CLOISTER",
-  "19": "EXPLORE THE CROWN OVERLOOK",
-  "20": "CLEAR THE WARDEN'S ROAD"
-};
-
 
 export const districts = [
-  "Rampart Bridge", "Gatehouse", "Grand Staircase", "Courtyard", "Cursed Graveyard",
-  "Witch’s Swamp", "Obsidian Spire", "The Crossroads", "The Silent Chapel",
-  "Ferryman’s Bank", "The Old Watch", "The North Gate", "Mosswind Mill",
-  "Hollow Orchard", "Glassfen Monastery", "Widow’s Ossuary", "Flooded Cloister",
-  "Crown Overlook"
+  "Rampart Bridge",
+  "Gatehouse",
+  "Grand Staircase",
+  "Courtyard",
+  "Cursed Graveyard",
+  "Witch’s Swamp",
+  "Obsidian Spire",
+  "The Crossroads",
+  "The Silent Chapel",
+  "Ferryman’s Bank",
+  "The Old Watch",
+  "The North Gate",
+  "Mosswind Mill",
+  "Hollow Orchard",
+  "Glassfen Monastery",
+  "Widow’s Ossuary",
+  "Flooded Cloister",
+  "Crown Overlook",
+];
+
+export const foes = [
+  "Ashbound",
+  "Thorn Archer",
+  "Mire Witch",
+  "Spire Adept",
+  "Blood Witch Matriarch",
+  "Arch-Wizard Malakor",
+  "Hollow Cantor",
+  "Pale Knight",
+  "Road Warden",
+];
+
+export const vows = [
+  [
+    "A Light for Lysa",
+    "Retrieve the lost lantern",
+    "Lead Lysa to safety",
+    "Lysa is stranded beyond the chapel. Only her old lantern can guide her home.",
+  ],
+  [
+    "The Lost Audience",
+    "Listen to the ghost",
+    "Return the song to Ivo",
+    "A voice on the far bank knows the tune Ivo has forgotten.",
+  ],
+  [
+    "Beyond the Postern",
+    "Lift the shortcut gate",
+    "Free the trapped scout",
+    "The scout is behind the watchtower wall. Lift the gate to open an escape route.",
+  ],
+  [
+    "Miller’s Mark",
+    "Recover the mill seal",
+    "Show the seal to the miller",
+    "The miller fled without his family seal. Find it below the turning wheel.",
+  ],
+  [
+    "The Pale Oath",
+    "Find the moonlit relic",
+    "Release the sworn knight",
+    "A knight swore to guard a shard of moonlight. Bring it back to end his watch.",
+  ],
+  [
+    "The Drowned Choir",
+    "Cleanse the Mire Altar",
+    "Release the drowned singer",
+    "A singer lost her voice in the mire. Clear the water to hear her again.",
+  ],
+  [
+    "A Watch Without End",
+    "Speak with Vaelen",
+    "Relieve the last sentinel",
+    "Vaelen alone remembers the words that will let the sentinel rest.",
+  ],
+  [
+    "Names in Ash",
+    "Cleanse all three shrines",
+    "Free the gravekeeper",
+    "The gravekeeper still counts the names of the lost. Break the three shrine curses.",
+  ],
 ];
